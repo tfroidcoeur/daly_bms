@@ -46,7 +46,7 @@ with two alarms, and the cells of a drifted pack.*
   (60.0-87.6 V, also the voltage column's range, `UI_VBAR_CELLS` in `ui/ui.h`).
 
 **Controls:** two inputs, one cycling pages and one opening the cell detail. On
-the reference board that is one push button on GPIO1 (or the onboard KEY):
+the reference board that is one push button on GPIO0 (or the onboard KEY):
 a short press and an 800 ms hold.
 
 ## Virtual BMS

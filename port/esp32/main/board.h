@@ -52,16 +52,17 @@
 /*
  * One mechanical push button on the front, between this pin and GND. It works
  * like the KEY: a short press turns the page, a hold opens cell detail, and a
- * press wakes the board from deep sleep. GPIO1 because it is on the header and
- * an RTC GPIO (ext1 wake-up), and is not a strap pin - a button held or wet at
- * power-up cannot stop the board from booting, as it could on GPIO0.
+ * press wakes the board from deep sleep. GPIO0 because that is where the
+ * harness puts it (GPIO1 was the plan). It is an RTC GPIO, so ext1 wake-up
+ * works, but it is the BOOT strap: held at power-up or reset, the chip starts
+ * the ROM download mode instead of the firmware.
  */
-#define BOARD_BTN_GPIO GPIO_NUM_1 /* P1 pin 7, active low, internal pull-up */
+#define BOARD_BTN_GPIO GPIO_NUM_0 /* P1 pin 5 (BOOT strap), active low, pull-up */
 
 /*
  * The optional second CAN transceiver, for the Victron frames
  * (CONFIG_BMS_VICTRON_SEPARATE_BUS). By default TX is GPIO44 (U0RXD, P1 pin
- * 12) and RX GPIO2 (P1 pin 9). Never GPIO43: the ROM prints its boot log on
+ * 12) and RX GPIO1 (P1 pin 7). Never GPIO43: the ROM prints its boot log on
  * U0TXD whatever the console setting. A 10k pull-up on the transceiver's D
  * holds the bus recessive while the TX pin floats, at boot and in deep sleep.
  */

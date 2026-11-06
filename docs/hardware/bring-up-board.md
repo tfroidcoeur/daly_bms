@@ -112,7 +112,7 @@ and a hold over 800 ms should open the cell detail for the current pack. Every
 pack will read `NO DATA` - nothing is on the bus yet. That is the correct
 display, and it confirms the whole chain: input, LVGL lock, page switch, repaint.
 
-The external button on GPIO1 (P1 pin 7 to GND) does exactly the same, and
+The external button on GPIO0 (P1 pin 5 to GND) does exactly the same, and
 works whether or not KEY is still read.
 
 If a KEY press does nothing, the press is being dropped rather than misread: the

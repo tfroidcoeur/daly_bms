@@ -269,6 +269,7 @@ static void loop_test_pair(const char *name, gpio_num_t tx, gpio_num_t rx)
 static void can_loop_test(void)
 {
     ESP_LOGI(TAG, "CAN transceiver loop test - TWAI is not started at all.");
+    board_can_standby(false);   /* Rs low: normal mode, if Rs is wired to the MCU */
     ESP_LOGI(TAG, "Expecting GPIO%d -> transceiver CTX/D, GPIO%d <- CRX/R.",
              BOARD_CAN_TX, BOARD_CAN_RX);
 #ifdef CONFIG_BMS_VICTRON_SEPARATE_BUS

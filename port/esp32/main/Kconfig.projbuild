@@ -79,11 +79,12 @@ config BMS_VICTRON_TX_GPIO
 
 config BMS_VICTRON_RX_GPIO
     int "Second bus RX GPIO (<- transceiver R)"
-    default 2
+    default 1
     range 0 48
     depends on BMS_VICTRON_SEPARATE_BUS
     help
-      2 is P1 pin 9, the header's last spare pin.
+      1 is P1 pin 7, where the harness puts the second transceiver's R.
+      GPIO2 (P1 pin 9) is the other free header pin.
 
 choice BMS_VICTRON_BITRATE
     prompt "Second bus bit rate"

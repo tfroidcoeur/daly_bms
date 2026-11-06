@@ -21,7 +21,7 @@
 static const char *TAG = "board";
 
 #define KEY_LONG_PRESS_US   (800 * 1000)
-#define KEY_DEBOUNCE_US     (25 * 1000)
+#define KEY_DEBOUNCE_US     (60 * 1000)
 
 /* LVGL renders RGB565: two bytes per pixel, full screen. */
 #define LV_FB_BYTES (UI_HOR_RES * UI_VER_RES * 2)

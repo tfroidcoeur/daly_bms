@@ -32,7 +32,7 @@ Sold on Amazon under the reseller brand **UeeKKoo**, ASIN `B0GLPHR1ZX`.
 | Colour | Monochrome, 1 bit per pixel |
 | Controller | **ST7305 / ST7306** (Sitronix), 4-wire SPI, write-only |
 | Interface | SPI up to ~10 MHz (`mipi-max-frequency = 10000000` in the Zephyr dts) |
-| Touch | **None** - the project uses one external push button on GPIO1 |
+| Touch | **None** - the project uses one external push button on GPIO0 |
 
 Panel window geometry, from the Zephyr devicetree: `width = 312`, `height = 400`,
 `start-column = 204`, `inversion-on`. The visible area is 300 x 400 portrait; the
@@ -113,12 +113,14 @@ pinch - it is the JTAG source-select strap, but that function only exists once
 the `JTAG_SEL_ENABLE` eFuse is burned, which it is not from the factory. GPIO0 is
 the BOOT strap and GPIO18 already drives the KEY button.
 
-Three are in use: GPIO1 is the external push button (an RTC GPIO, so it can
-wake the chip from deep sleep), and CAN takes GPIO17 and GPIO3, TWAI being free
-to route anywhere through the GPIO matrix. GPIO2 is spare.
+In use: GPIO0 is the external push button (an RTC GPIO, so it can wake the
+chip from deep sleep; the harness puts it there, although it is the BOOT
+strap), and CAN takes GPIO17 and GPIO3, TWAI being free to route anywhere
+through the GPIO matrix. With the second CAN bus, GPIO1 is its RX. GPIO2 is
+spare.
 
 UART0 (GPIO43/44) is free too, because the console runs over USB-Serial-JTAG.
-The optional second CAN transceiver takes **GPIO44** (TX) and **GPIO2** (RX).
+The optional second CAN transceiver takes **GPIO44** (TX) and **GPIO1** (RX).
 **GPIO43 is not usable for anything that drives a bus or is driven:** the ROM
 prints its boot log on U0TXD at every reset, whatever the console setting.
 

@@ -7,7 +7,9 @@ units.
 
 - **Transceiver on the 2x8 expansion header P1:** 3V3 to pin 1, GND to pin 3,
   CAN TX to pin 13 (GPIO17), CAN RX to pin 11 (GPIO3), Rs to pin 15 (GPIO18). The front button goes
-  between pin 7 (GPIO1) and GND (pin 4).
+  between pin 5 (GPIO0) and GND (pin 4).
+- **Second transceiver (Victron bus, optional):** TX to pin 12 (GPIO44), RX to
+  pin 7 (GPIO1), sharing 3V3, GND and Rs with the first.
 - **Bus:** CANH/CANL as a twisted pair to the three Daly units, with a ground
   wire alongside. 250 kbit/s, 29-bit extended frames.
 - **Termination:** exactly two 120 ohm terminators, at the two physical ends.
@@ -53,9 +55,14 @@ header is power, USB, UART0, I2C, or an already-committed pin.
 ![P1 header](img/p1-header.png)
 
 TWAI routes through the GPIO matrix and works on any pin. The front button
-needs a pin that can wake the chip from deep sleep (an RTC GPIO) and is not a
-strap, so it takes GPIO1. Capacitive pads behind the enclosure wall were tried
-first and dropped as too unreliable in the winch.
+needs a pin that can wake the chip from deep sleep (an RTC GPIO). It was
+planned for GPIO1 (pin 7), but the built harness lands it on **GPIO0 (pin 5)**,
+and the firmware follows the harness (`BOARD_BTN_GPIO` in `board.h`). GPIO0 is
+an RTC GPIO, so the button still wakes the board, but it is also the **BOOT
+strap**: holding the button while the board powers up or resets starts the ROM
+download mode instead of the firmware (blank screen). Release it and reset.
+Capacitive pads behind the enclosure wall were tried first and dropped as too
+unreliable in the winch.
 
 | Signal | P1 pin | GPIO |
 |---|---|---|
@@ -64,7 +71,7 @@ first and dropped as too unreliable in the winch.
 | 3V3 -> transceiver `Vcc` | **1** | - |
 | GND -> transceiver `GND` | **3** | - |
 | `Rs` on **every** transceiver (see below) | **15** | **GPIO18** |
-| button (other leg to GND, pin 4) | **7** | **GPIO1** |
+| button (other leg to GND, pin 4) | **5** | **GPIO0** (BOOT strap) |
 
 **Rs (slope control / standby).** Pin 8 of the SN65HVD230. Low = high speed,
 high = standby. With `CONFIG_BMS_CAN_RS_GPIO=18` (the default) the firmware
@@ -77,15 +84,16 @@ set `CONFIG_BMS_CAN_RS_GPIO=-1` and leave Rs tied to GND on the breakout.
 
 The button is a plain normally-open push button to GND; the internal pull-up
 does the rest, awake and asleep. A short press turns the page, a hold over
-800 ms opens the cell detail, and a press wakes the board. GPIO2 (pin 9) is
-spare.
+800 ms opens the cell detail, and a press wakes the board. Edges closer than
+60 ms apart are ignored as contact bounce. GPIO1 (pin 7) carries the second
+transceiver's `R` (below); GPIO2 (pin 9) is spare.
 
 GPIO3 is nominally the JTAG source-select strap, but that function only exists
 once the `JTAG_SEL_ENABLE` eFuse is burned, which it is not from the factory. It
 carries **RX rather than TX** deliberately, so the pin sits at a defined level
 during boot: the transceiver's `R` output idles high (recessive).
 
-Do not use GPIO0 (pin 5, BOOT strap) or GPIO18 (pin 15, KEY button).
+GPIO18 (pin 15, the KEY line) is taken by Rs; nothing else goes on it.
 
 **`D`/`CTX` is an input to the transceiver and takes our TX; `R`/`CRX` is its output and feeds our RX.**
 Wired the other way round, two push-pull drivers end up on one net - which
@@ -107,7 +115,7 @@ That takes about a millisecond, or 5 ms when nothing on that bus acknowledges.
 | Signal | P1 pin | GPIO |
 |---|---|---|
 | CAN TX -> 2nd transceiver `D` / `CTX` | **12** | **GPIO44** (U0RXD) |
-| CAN RX <- 2nd transceiver `R` / `CRX` | **9** | **GPIO2** |
+| CAN RX <- 2nd transceiver `R` / `CRX` | **7** | **GPIO1** (`CONFIG_BMS_VICTRON_RX_GPIO`) |
 | 3V3, GND | 1, 3 | shared with the first transceiver |
 | `Rs` | - | **the same line as the first transceiver's Rs** (`CONFIG_BMS_CAN_RS_GPIO`) |
 
@@ -123,7 +131,8 @@ That takes about a millisecond, or 5 ms when nothing on that bus acknowledges.
   at both ends (about 60 ohm across CANH-CANL unpowered), ground alongside. Do
   not join it to the pack bus.
 
-Bring it up like the first one: the loop test build checks both transceivers,
+Bring it up like the first one: the loop test build drives Rs low and checks
+both transceivers,
 then an adapter at 500 kbit/s on the second bus should see `0x355`/`0x356` once
 a second, and the pack bus should no longer carry them.
 

@@ -8,10 +8,12 @@ All notable changes to this project. Versions follow
 ### Added
 
 - `CONFIG_BMS_VICTRON_SEPARATE_BUS`: the Victron frames on their own bus, at
-  500 kbit/s by default, through a second SN65HVD230 on GPIO44 (TX) and GPIO2
+  500 kbit/s by default, through a second SN65HVD230 on GPIO44 (TX) and GPIO1
   (RX). The S3 has one CAN controller, so it moves to the second transceiver
   once a second, in the gap before a Daly request, and back. The loop test
-  checks both transceivers. Off by default; without it nothing changes.
+  checks both transceivers, and drives Rs low first so a transceiver whose Rs
+  is wired to GPIO18 is not left floating. Off by default; without it nothing
+  changes.
 
 ### Changed
 
@@ -24,11 +26,13 @@ All notable changes to this project. Versions follow
   `--victron`, and `daly_sim.py`'s dashboard poller by a `--victron` listener.
 
 - The two capacitive touch pads are gone: too unreliable behind the enclosure
-  wall in the winch. One mechanical push button between GPIO1 (P1 pin 7) and
+  wall in the winch. One mechanical push button between GPIO0 (P1 pin 5) and
   GND replaces them and works like the KEY: a short press turns the page, a
   hold over 800 ms opens the cell detail, and a press wakes the board from
   deep sleep (ext1, together with CAN RX) and opens the console within 10 s
   of a reset. The press that wakes the board does not also turn a page.
+  Debounce is 60 ms. GPIO0 is the BOOT strap: a press held at reset starts
+  the ROM download mode.
 - The touch-monitor build mode is removed.
 
 ## [2.0.0] - 2026-10-18
