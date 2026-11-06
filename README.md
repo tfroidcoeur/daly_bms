@@ -60,7 +60,10 @@ Victron device set to its usual 500 kbit/s will not hear them. With
 `CONFIG_BMS_VICTRON_SEPARATE_BUS` they go out on their own bus instead, through
 a second transceiver, at 500 kbit/s (or 250): the one CAN controller is lent to
 that bus for a few milliseconds a second, in the gap before a Daly request. The
-Daly protocol itself is fixed at 250 kbit/s, so the packs cannot move to 500.
+Daly protocol itself runs at 250 kbit/s on stock firmware: the manual
+says so, the Smart BMS app's CAN setup only offers inverter protocols (no
+bitrate), and Daly confirmed that 500 kbit/s needs a custom firmware they sell
+separately.
 Wiring in [docs/hardware/wiring.md](docs/hardware/wiring.md#second-bus-for-the-victron-frames).
 
 | Frame   | Field                                | Combined as                       |

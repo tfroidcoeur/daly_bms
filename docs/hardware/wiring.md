@@ -6,7 +6,7 @@ units.
 ## In short
 
 - **Transceiver on the 2x8 expansion header P1:** 3V3 to pin 1, GND to pin 3,
-  CAN TX to pin 13 (GPIO17), CAN RX to pin 11 (GPIO3). The front button goes
+  CAN TX to pin 13 (GPIO17), CAN RX to pin 11 (GPIO3), Rs to pin 15 (GPIO18). The front button goes
   between pin 7 (GPIO1) and GND (pin 4).
 - **Bus:** CANH/CANL as a twisted pair to the three Daly units, with a ground
   wire alongside. 250 kbit/s, 29-bit extended frames.
@@ -63,7 +63,17 @@ first and dropped as too unreliable in the winch.
 | CAN RX <- transceiver `R` / `CRX` | **11** | **GPIO3** |
 | 3V3 -> transceiver `Vcc` | **1** | - |
 | GND -> transceiver `GND` | **3** | - |
+| `Rs` on **every** transceiver (see below) | **15** | **GPIO18** |
 | button (other leg to GND, pin 4) | **7** | **GPIO1** |
+
+**Rs (slope control / standby).** Pin 8 of the SN65HVD230. Low = high speed,
+high = standby. With `CONFIG_BMS_CAN_RS_GPIO=18` (the default) the firmware
+drives it low while awake and high in deep sleep, so the transceiver idles at
+about 0.4 mA. To fit it: lift the breakout's Rs-to-GND resistor at its GND end
+and wire that Rs pad to P1 pin 15 (GPIO18). With a second transceiver, join
+both Rs pads to the same wire. GPIO18 is the onboard KEY line, so the KEY
+button no longer works; use the external button. If the wire is not fitted yet,
+set `CONFIG_BMS_CAN_RS_GPIO=-1` and leave Rs tied to GND on the breakout.
 
 The button is a plain normally-open push button to GND; the internal pull-up
 does the rest, awake and asleep. A short press turns the page, a hold over
