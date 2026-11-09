@@ -5,20 +5,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "ui.h"
-
-/* LVGL renders RGB565: two bytes per pixel, full screen. */
-#define FB_BYTES (UI_HOR_RES * UI_VER_RES * 2)
-
 static SDL_Window   *g_window;
 static SDL_Renderer *g_renderer;
 static SDL_Texture  *g_texture;
-static uint8_t       g_fb[FB_BYTES];
-static uint32_t      g_pixels[UI_HOR_RES * UI_VER_RES];
+/* LVGL renders RGB565: two bytes per pixel, full screen. */
+static uint8_t      *g_fb;
+static uint32_t     *g_pixels;
+static sim_display_cfg_t g_cfg;
 
 /*
  * SIM_SHOW_GREY=1 skips the one-bit quantisation and shows LVGL's anti-aliased
- * render instead.
+ * render instead (mono mode only).
  *
  * This is a diagnostic, not a preview. The ST7305 is genuinely one bit per
  * pixel - its datasheet has no grayscale mode at all, and 0x3A (DTFORM) selects
@@ -29,7 +26,7 @@ static uint32_t      g_pixels[UI_HOR_RES * UI_VER_RES];
 static bool g_show_grey;
 
 /*
- * Simulator colours.
+ * Simulator colours for the mono preview.
  *
  * Pure black on white by default - it reads better on a monitor and in
  * screenshots. Set SIM_REFLECTIVE_TINT to 1 for the warm grey-green ground the
@@ -48,15 +45,22 @@ static bool g_show_grey;
 #endif
 
 /*
- * Threshold LVGL's anti-aliased RGB565 to one bit with ui_px_is_paper() - the
- * exact rule board.c applies on the device - then paint it in the panel's two
- * colours. The window is therefore a true preview: the simulator sees the same
- * quantisation the glass will, not a softer anti-aliased version of it.
+ * Mono mode: threshold LVGL's anti-aliased RGB565 to one bit with
+ * cfg.px_is_paper - the exact rule the device applies - then paint it in the
+ * panel's two colours. The window is therefore a true preview: the simulator
+ * sees the same quantisation the glass will, not a softer anti-aliased version.
+ *
+ * Colour mode (px_is_paper == NULL): RGB565 is expanded straight to ARGB8888.
  */
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     const int32_t   w   = area->x2 - area->x1 + 1;
     const uint16_t *src = (const uint16_t *)(const void *)px_map;
+
+    const double cx  = (g_cfg.hor_res - 1) / 2.0;
+    const double cy  = (g_cfg.ver_res - 1) / 2.0;
+    const double rad = (g_cfg.hor_res < g_cfg.ver_res ? g_cfg.hor_res
+                                                      : g_cfg.ver_res) / 2.0;
 
     for (int32_t y = area->y1; y <= area->y2; y++) {
         const int32_t row = y - area->y1;
@@ -64,7 +68,15 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
             const uint16_t px = src[row * w + (x - area->x1)];
             uint32_t out;
 
-            if (g_show_grey) {
+            if (g_cfg.px_is_paper == NULL) {
+                const uint32_t r5 = (uint32_t)(px >> 11) & 0x1F;
+                const uint32_t g6 = (uint32_t)(px >> 5) & 0x3F;
+                const uint32_t b5 = (uint32_t)px & 0x1F;
+                const uint32_t r = (r5 << 3) | (r5 >> 2);
+                const uint32_t g = (g6 << 2) | (g6 >> 4);
+                const uint32_t b = (b5 << 3) | (b5 >> 2);
+                out = 0xFF000000u | (r << 16) | (g << 8) | b;
+            } else if (g_show_grey) {
                 /* LVGL's anti-aliased output, before the panel's one-bit
                  * quantisation. Useful only for seeing what the renderer
                  * produced - the glass cannot show this. */
@@ -74,15 +86,22 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
                 const uint32_t l = (r * 77u + g * 151u + b * 28u) >> 8;
                 out = 0xFF000000u | (l << 16) | (l << 8) | l;
             } else {
-                out = ui_px_is_paper(px) ? PAPER : INK;
+                out = g_cfg.px_is_paper(px) ? PAPER : INK;
             }
-            g_pixels[y * UI_HOR_RES + x] = out;
+
+            if (g_cfg.round_mask) {
+                const double dx = x - cx, dy = y - cy;
+                if (dx * dx + dy * dy > rad * rad) {
+                    out = 0xFF000000u;
+                }
+            }
+            g_pixels[y * g_cfg.hor_res + x] = out;
         }
     }
 
     if (lv_display_flush_is_last(disp)) {
         SDL_UpdateTexture(g_texture, NULL, g_pixels,
-                          UI_HOR_RES * (int)sizeof(uint32_t));
+                          g_cfg.hor_res * (int)sizeof(uint32_t));
         SDL_RenderClear(g_renderer);
         SDL_RenderCopy(g_renderer, g_texture, NULL, NULL);
         SDL_RenderPresent(g_renderer);
@@ -90,10 +109,19 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
     lv_display_flush_ready(disp);
 }
 
-lv_display_t *sim_display_init(void)
+lv_display_t *sim_display_init(const sim_display_cfg_t *cfg)
 {
+    g_cfg = *cfg;
+    const size_t npx = (size_t)g_cfg.hor_res * (size_t)g_cfg.ver_res;
+    g_fb     = calloc(npx, 2);
+    g_pixels = calloc(npx, sizeof *g_pixels);
+    if (!g_fb || !g_pixels) {
+        fprintf(stderr, "sim display: out of memory\n");
+        return NULL;
+    }
+
     g_show_grey = getenv("SIM_SHOW_GREY") != NULL;
-    if (g_show_grey) {
+    if (g_show_grey && g_cfg.px_is_paper) {
         fprintf(stderr, "SIM_SHOW_GREY: showing LVGL's anti-aliased output; "
                         "the panel cannot render this\n");
     }
@@ -103,9 +131,10 @@ lv_display_t *sim_display_init(void)
         return NULL;
     }
 
-    g_window = SDL_CreateWindow("Daly BMS monitor - ESP32-S3-RLCD-4.2",
+    g_window = SDL_CreateWindow(g_cfg.title,
                                 SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                UI_VISIBLE_W * SIM_ZOOM, UI_VER_RES * SIM_ZOOM,
+                                g_cfg.visible_w * g_cfg.zoom,
+                                g_cfg.visible_h * g_cfg.zoom,
                                 SDL_WINDOW_SHOWN);
     if (!g_window) {
         fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
@@ -114,21 +143,21 @@ lv_display_t *sim_display_init(void)
     g_renderer = SDL_CreateRenderer(g_window, -1, SDL_RENDERER_ACCELERATED);
     g_texture  = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
                                    SDL_TEXTUREACCESS_STREAMING,
-                                   UI_HOR_RES, UI_VER_RES);
+                                   g_cfg.hor_res, g_cfg.ver_res);
 
-    for (int i = 0; i < UI_HOR_RES * UI_VER_RES; i++) {
-        g_pixels[i] = PAPER;
+    for (size_t i = 0; i < npx; i++) {
+        g_pixels[i] = g_cfg.px_is_paper ? PAPER : 0xFF000000u;
     }
 
-    lv_display_t *disp = lv_display_create(UI_HOR_RES, UI_VER_RES);
+    lv_display_t *disp = lv_display_create(g_cfg.hor_res, g_cfg.ver_res);
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
-    lv_display_set_buffers(disp, g_fb, NULL, sizeof g_fb,
+    lv_display_set_buffers(disp, g_fb, NULL, (uint32_t)(npx * 2),
                            LV_DISPLAY_RENDER_MODE_FULL);
     lv_display_set_flush_cb(disp, flush_cb);
     return disp;
 }
 
-bool sim_poll_events(void)
+bool sim_poll_events(void (*on_key)(char key, void *ctx), void *ctx)
 {
     SDL_Event e;
 
@@ -141,10 +170,11 @@ bool sim_poll_events(void)
             case SDLK_ESCAPE:
             case SDLK_q:
                 return false;
-            /* The board has one usable button. `n` is a press, `N` a long press. */
+            /* One usable button: `n` is a press, `N` a long press. */
             case SDLK_n:
-                ui_input(e.key.keysym.mod & KMOD_SHIFT ? UI_KEY_LONG
-                                                       : UI_KEY_SHORT);
+                if (on_key) {
+                    on_key(e.key.keysym.mod & KMOD_SHIFT ? 'N' : 'n', ctx);
+                }
                 break;
             default:
                 break;
@@ -161,11 +191,11 @@ bool sim_screenshot(const char *path)
         fprintf(stderr, "screenshot: cannot write %s\n", path);
         return false;
     }
-    /* Binary PPM of the panel exactly as it will look. */
-    fprintf(f, "P6\n%d %d\n255\n", UI_VISIBLE_W, UI_VER_RES);
-    for (int y = 0; y < UI_VER_RES; y++) {
-        for (int x = 0; x < UI_VISIBLE_W; x++) {
-            const uint32_t px = g_pixels[y * UI_HOR_RES + x];
+    /* Binary PPM of the visible area exactly as it will look. */
+    fprintf(f, "P6\n%d %d\n255\n", g_cfg.visible_w, g_cfg.visible_h);
+    for (int y = 0; y < g_cfg.visible_h; y++) {
+        for (int x = 0; x < g_cfg.visible_w; x++) {
+            const uint32_t px = g_pixels[y * g_cfg.hor_res + x];
             const uint8_t rgb[3] = { (uint8_t)(px >> 16), (uint8_t)(px >> 8),
                                      (uint8_t)px };
             fwrite(rgb, 1, 3, f);
@@ -181,4 +211,8 @@ void sim_deinit(void)
     if (g_renderer) SDL_DestroyRenderer(g_renderer);
     if (g_window)   SDL_DestroyWindow(g_window);
     SDL_Quit();
+    free(g_fb);
+    free(g_pixels);
+    g_fb = NULL;
+    g_pixels = NULL;
 }

@@ -135,7 +135,7 @@ int remote_loop(can_link_t *link, vbms_t *vbms, const remote_opts_t *o,
 
         uint32_t id;
         uint8_t data[8], len;
-        while (can_link_recv(link, &id, data, &len)) {
+        while (bms_can_recv_ext(link, &id, data, &len)) {
             poller_on_frame(&bus.poller, id, data, len, now);
         }
 
@@ -189,14 +189,13 @@ int remote_loop(can_link_t *link, vbms_t *vbms, const remote_opts_t *o,
         if (out.poll_can) {
             can_frame_out_t tx;
             if (poller_tick(&bus.poller, now, &tx)) {
-                can_link_send(link, tx.id, tx.ext, tx.data, tx.len);
+                bms_can_send(link, &tx);
             }
             /* Only while polling, as on the board. */
             can_frame_out_t bcast[VBMS_MAX_FRAMES];
             const uint8_t nb = vbms_tick(vbms, &bus.model, now, bcast);
             for (uint8_t i = 0; i < nb; i++) {
-                can_link_send(link, bcast[i].id, bcast[i].ext, bcast[i].data,
-                              bcast[i].len);
+                bms_can_send(link, &bcast[i]);
             }
         }
 

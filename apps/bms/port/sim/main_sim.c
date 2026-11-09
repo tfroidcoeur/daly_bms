@@ -24,10 +24,11 @@
 #include <time.h>
 
 #include "bms_model.h"
-#include "can_socketcan.h"
+#include "sim_can.h"
 #include "lvgl.h"
 #include "poller.h"
 #include "sdl_display.h"
+#include "sim_script.h"
 #include "ui.h"
 
 static volatile sig_atomic_t g_stop;
@@ -42,19 +43,63 @@ static void sleep_ms(int ms)
 
 static uint32_t tick_cb(void) { return host_millis(); }
 
+static system_model_t *g_model;
+
+static void on_key(char key, void *ctx)
+{
+    (void)ctx;
+    ui_input(key == 'N' ? UI_KEY_LONG : UI_KEY_SHORT);
+}
+
+static void script_prepare(void *ctx)
+{
+    (void)ctx;
+    ui_update(g_model);
+    lv_timer_handler();
+}
+
+static const char *script_tag(void *ctx)
+{
+    (void)ctx;
+    return ui_cells_open() ? "cells" : "page";
+}
+
+static bool script_shot(const char *path, bool final, void *ctx)
+{
+    (void)ctx;
+    const bool ok = sim_screenshot(path);
+    if (final) {
+        printf("shot %s\n", path);
+    } else {
+        printf("shot %s (page %d, cells %d)\n", path, (int)ui_current_page(),
+               (int)ui_cells_open());
+    }
+    return ok;
+}
+
 int main(int argc, char **argv)
 {
     const char *ifname = argc > 1 ? argv[1] : "vcan0";
 
     can_link_t link;
-    if (!can_link_open(&link, ifname, true)) {
+    if (!can_socketcan_open(&link, ifname, &BMS_DALY_FILTER)) {
         return 1;
     }
     signal(SIGINT, on_sigint);
 
     lv_init();
     lv_tick_set_cb(tick_cb);
-    if (sim_display_init() == NULL) {
+    const sim_display_cfg_t dcfg = {
+        .title       = "Daly BMS monitor - ESP32-S3-RLCD-4.2",
+        .hor_res     = UI_HOR_RES,
+        .ver_res     = UI_VER_RES,
+        .visible_w   = UI_VISIBLE_W,
+        .visible_h   = UI_VER_RES,
+        .zoom        = 2,
+        .px_is_paper = ui_px_is_paper,
+        .round_mask  = false,
+    };
+    if (sim_display_init(&dcfg) == NULL) {
         return 1;
     }
     ui_init();
@@ -73,33 +118,29 @@ int main(int argc, char **argv)
     printf("sim: %s   keys: n = next page, N = cell detail, q = quit\n", ifname);
 
     /* Optional unattended script - see the header comment. */
-    char script[256] = { 0 };
-    const char *env = getenv("SIM_SCRIPT");
-    if (env) {
-        snprintf(script, sizeof script, "%s", env);
-    }
-    const char *shot_dir = getenv("SIM_SHOT_DIR");
-    const uint32_t quit_ms =
-        getenv("SIM_QUIT_MS") ? (uint32_t)atoi(getenv("SIM_QUIT_MS")) : 0;
-    char *script_pos = script[0] ? script : NULL;
-    uint32_t next_step_at = 0;
-    int step_no = 0;
-    bool step_pending = false;
-    char step_key = 0;
+    sim_script_t script;
+    sim_script_init(&script);
+    const sim_script_hooks_t hooks = {
+        .prepare = script_prepare,
+        .tag     = script_tag,
+        .shot    = script_shot,
+        .on_key  = on_key,
+    };
+    g_model = &model;
 
     uint32_t last_ui = 0;
 
-    while (!g_stop && sim_poll_events()) {
+    while (!g_stop && sim_poll_events(on_key, NULL)) {
         const uint32_t now = host_millis();
 
         can_frame_out_t tx;
         if (poller_tick(&poller, now, &tx)) {
-            can_link_send(&link, tx.id, tx.ext, tx.data, tx.len);
+            bms_can_send(&link, &tx);
         }
 
         uint32_t id;
         uint8_t data[8], len;
-        while (can_link_recv(&link, &id, data, &len)) {
+        while (bms_can_recv_ext(&link, &id, data, &len)) {
             poller_on_frame(&poller, id, data, len, now);
         }
 
@@ -110,44 +151,7 @@ int main(int argc, char **argv)
             ui_update(&model);
         }
 
-        /* Scripted input: parse one "delay:key" pair at a time. */
-        if (script_pos && !step_pending) {
-            int delay = 0;
-            char key = 0;
-            if (sscanf(script_pos, "%d:%c", &delay, &key) == 2) {
-                next_step_at = now + (uint32_t)delay;
-                step_key = key;
-                step_pending = true;
-                char *comma = strchr(script_pos, ',');
-                script_pos = comma ? comma + 1 : NULL;
-            } else {
-                script_pos = NULL;
-            }
-        }
-        if (step_pending && now >= next_step_at) {
-            ui_update(&model);
-            lv_timer_handler();
-            if (shot_dir) {
-                char path[320];
-                snprintf(path, sizeof path, "%s/%02d-%s.ppm", shot_dir,
-                         step_no, ui_cells_open() ? "cells" : "page");
-                sim_screenshot(path);
-                printf("shot %s (page %d, cells %d)\n", path,
-                       (int)ui_current_page(), (int)ui_cells_open());
-            }
-            step_no++;
-            ui_input(step_key == 'N' ? UI_KEY_LONG : UI_KEY_SHORT);
-            step_pending = false;
-        }
-        if (quit_ms && now >= quit_ms) {
-            if (shot_dir) {
-                char path[320];
-                snprintf(path, sizeof path, "%s/%02d-final.ppm", shot_dir, step_no);
-                ui_update(&model);
-                lv_timer_handler();
-                sim_screenshot(path);
-                printf("shot %s\n", path);
-            }
+        if (!sim_script_step(&script, now, &hooks, NULL)) {
             break;
         }
 
@@ -155,7 +159,7 @@ int main(int argc, char **argv)
         sleep_ms(5);
     }
 
-    can_link_close(&link);
+    can_socketcan_close(&link);
     sim_deinit();
     return 0;
 }

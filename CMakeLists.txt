@@ -26,6 +26,25 @@ else()
     set(BMS_OTHER_SIGN   -1)
 endif()
 
+# ---------------------------------------------------------------- shared libs
+# lier_common: platform-free C99 shared by every app (CAN link interface,
+# button state machine, command parser).
+add_library(lier_common STATIC
+    lib/input/button.c
+    lib/console/cmd.c
+)
+target_include_directories(lier_common PUBLIC lib/can lib/input lib/console)
+
+# lier_host: host-only support for the simulators (SocketCAN, scripted input,
+# and - when SDL2 is found, see below - the SDL display).
+add_library(lier_host STATIC
+    lib/host/can_socketcan.c
+    lib/host/sim_script.c
+)
+target_include_directories(lier_host PUBLIC lib/host)
+target_link_libraries(lier_host PUBLIC lier_common)
+target_compile_definitions(lier_host PRIVATE _GNU_SOURCE)
+
 # ---------------------------------------------------------------- core (portable)
 set(BMS_CORE_SOURCES
     apps/bms/core/daly_proto.c
@@ -61,28 +80,35 @@ add_test(NAME core_other_sign COMMAND test_core_other_sign)
 # the website plugin), check-in policy, and the power state machine.
 add_executable(test_snapshot apps/bms/tests/test_snapshot.c)
 target_link_libraries(test_snapshot PRIVATE bms_core)
+target_include_directories(test_snapshot PRIVATE lib/test)
 target_compile_definitions(test_snapshot PRIVATE
     FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/bms/remote/fixtures")
 add_test(NAME snapshot COMMAND test_snapshot)
 
 add_executable(test_remote apps/bms/tests/test_remote.c)
 target_link_libraries(test_remote PRIVATE bms_core)
+target_include_directories(test_remote PRIVATE lib/test)
 add_test(NAME remote COMMAND test_remote)
 
 add_executable(test_power apps/bms/tests/test_power.c)
 target_link_libraries(test_power PRIVATE bms_core)
+target_include_directories(test_power PRIVATE lib/test)
 add_test(NAME power COMMAND test_power)
+
+add_executable(test_lib lib/tests/test_lib.c)
+target_link_libraries(test_lib PRIVATE lier_common lier_host)
+target_include_directories(test_lib PRIVATE lib/test)
+add_test(NAME lib COMMAND test_lib)
 
 # ---------------------------------------------------------------- headless monitor
 find_package(CURL REQUIRED)
 add_executable(sim_headless
     apps/bms/port/sim/main_headless.c
-    apps/bms/port/sim/can_socketcan.c
     apps/bms/port/sim/remote_loop.c
     apps/bms/port/sim/http_curl.c
 )
 target_include_directories(sim_headless PRIVATE apps/bms/port/sim)
-target_link_libraries(sim_headless PRIVATE bms_core CURL::libcurl)
+target_link_libraries(sim_headless PRIVATE bms_core lier_host CURL::libcurl)
 target_compile_definitions(sim_headless PRIVATE _GNU_SOURCE)
 
 # ---------------------------------------------------------------- GUI simulator
@@ -110,8 +136,6 @@ if(SDL2_FOUND)
 
     add_executable(sim
         apps/bms/port/sim/main_sim.c
-        apps/bms/port/sim/sdl_display.c
-        apps/bms/port/sim/can_socketcan.c
         apps/bms/ui/fonts/fixed_6x13.c
         apps/bms/ui/fonts/fixed_6x13b.c
         apps/bms/ui/fonts/fixed_7x14.c
@@ -127,7 +151,19 @@ if(SDL2_FOUND)
         apps/bms/ui/page_cells.c
     )
     target_include_directories(sim PRIVATE apps/bms/port/sim apps/bms/ui apps/bms/ui/fonts)
-    target_link_libraries(sim PRIVATE bms_core lvgl)
+    # The SDL display lives in lier_host but needs LVGL and SDL.
+    target_sources(lier_host PRIVATE lib/host/sdl_display.c)
+    target_compile_definitions(lier_host PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
+    target_link_libraries(lier_host PUBLIC lvgl)
+    if(TARGET PkgConfig::SDL2)
+        target_link_libraries(lier_host PUBLIC PkgConfig::SDL2)
+    else()
+        target_include_directories(lier_host PUBLIC ${SDL2_INCLUDE_DIRS})
+        target_link_libraries(lier_host PUBLIC ${SDL2_LIBRARIES})
+    endif()
+    target_link_libraries(lier_host PUBLIC m)
+
+    target_link_libraries(sim PRIVATE bms_core lier_host lvgl)
     target_compile_definitions(sim PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
     if(TARGET PkgConfig::SDL2)
         target_link_libraries(sim PRIVATE PkgConfig::SDL2)

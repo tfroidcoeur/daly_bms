@@ -153,7 +153,7 @@ Then, in two terminals:
 ```
 
 Simulator keys: `n` next page, `N` cell detail, `q` quit. It renders at 1 bpp
-like the panel; `SIM_REFLECTIVE_TINT` in `apps/bms/port/sim/sdl_display.c` previews the
+like the panel; `SIM_REFLECTIVE_TINT` in `lib/host/sdl_display.c` previews the
 panel's grey-green background.
 
 ### Other host tools

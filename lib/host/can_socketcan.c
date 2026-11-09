@@ -12,8 +12,10 @@
 #include <time.h>
 #include <unistd.h>
 
-bool can_link_open(can_link_t *l, const char *ifname, bool filtered)
+bool can_socketcan_open(can_link_t *l, const char *ifname,
+                        const can_link_filter_t *filter)
 {
+    memset(&l->stats, 0, sizeof l->stats);
     l->fd = socket(PF_CAN, SOCK_RAW, CAN_RAW);
     if (l->fd < 0) {
         fprintf(stderr, "socket(PF_CAN): %s\n", strerror(errno));
@@ -45,32 +47,30 @@ bool can_link_open(can_link_t *l, const char *ifname, bool filtered)
     }
 
     /*
-     * Only accept BMS responses: priority 0x18 (bits 24-28) and destination
-     * 0x40 (bits 8-15). The command byte (bits 16-23) and the source address
-     * (bits 0-7) must stay unmasked - they are exactly what varies.
-     *
-     * Both can_id and can_mask carry CAN_EFF_FLAG, because the kernel presents
-     * received extended identifiers with that bit set. Setting it in only one
-     * of the two matches nothing.
+     * The kernel presents received extended identifiers with CAN_EFF_FLAG set,
+     * so both can_id and can_mask must carry it for the filter to match (and
+     * to keep standard and extended frames apart).
      */
-    if (filtered) {
+    if (filter) {
         const struct can_filter filt = {
-            .can_id   = (0x18u << 24) | (0x40u << 8) | CAN_EFF_FLAG,
-            .can_mask = 0x1F00FF00u | CAN_EFF_FLAG,
+            .can_id   = (filter->id & (filter->ext ? CAN_EFF_MASK : CAN_SFF_MASK)) |
+                        (filter->ext ? CAN_EFF_FLAG : 0u),
+            .can_mask = (filter->mask & (filter->ext ? CAN_EFF_MASK : CAN_SFF_MASK)) |
+                        CAN_EFF_FLAG,
         };
         if (setsockopt(l->fd, SOL_CAN_RAW, CAN_RAW_FILTER, &filt,
                        sizeof filt) < 0) {
             fprintf(stderr, "setsockopt(CAN_RAW_FILTER): %s\n", strerror(errno));
         }
     }
-    /* Unfiltered is the socket default: every frame on the wire. */
+    /* No filter is the socket default: every frame on the wire. */
 
     const int flags = fcntl(l->fd, F_GETFL, 0);
     fcntl(l->fd, F_SETFL, flags | O_NONBLOCK);
     return true;
 }
 
-void can_link_close(can_link_t *l)
+void can_socketcan_close(can_link_t *l)
 {
     if (l->fd >= 0) {
         close(l->fd);
@@ -78,21 +78,25 @@ void can_link_close(can_link_t *l)
     }
 }
 
-bool can_link_send(can_link_t *l, uint32_t id, bool ext, const uint8_t *data,
-                   uint8_t len)
+bool can_link_send(can_link_t *l, const can_frame_t *fr)
 {
     struct can_frame f;
     memset(&f, 0, sizeof f);
-    f.can_id  = ext ? (id & CAN_EFF_MASK) | CAN_EFF_FLAG : id & CAN_SFF_MASK;
-    f.can_dlc = len;
-    memcpy(f.data, data, len > 8 ? 8 : len);
+    f.can_id  = fr->ext ? (fr->id & CAN_EFF_MASK) | CAN_EFF_FLAG
+                        : fr->id & CAN_SFF_MASK;
+    f.can_dlc = fr->len > 8 ? 8 : fr->len;
+    memcpy(f.data, fr->data, f.can_dlc);
 
     const ssize_t n = write(l->fd, &f, sizeof f);
-    return n == (ssize_t)sizeof f;
+    if (n == (ssize_t)sizeof f) {
+        l->stats.tx_frames++;
+        return true;
+    }
+    l->stats.tx_failed++;
+    return false;
 }
 
-bool can_link_recv_any(can_link_t *l, uint32_t *id, uint8_t *data, uint8_t *len,
-                       bool *ext)
+bool can_link_recv(can_link_t *l, can_frame_t *fr)
 {
     struct can_frame f;
     memset(&f, 0, sizeof f);
@@ -100,29 +104,23 @@ bool can_link_recv_any(can_link_t *l, uint32_t *id, uint8_t *data, uint8_t *len,
     if (n != (ssize_t)sizeof f) {
         return false;   /* EAGAIN on an empty queue */
     }
-    *ext  = (f.can_id & CAN_EFF_FLAG) != 0;
-    *id   = f.can_id & (*ext ? CAN_EFF_MASK : CAN_SFF_MASK);
-    *len  = f.can_dlc > 8 ? 8 : f.can_dlc;
-    memcpy(data, f.data, 8);
+    fr->ext = (f.can_id & CAN_EFF_FLAG) != 0;
+    fr->id  = f.can_id & (fr->ext ? CAN_EFF_MASK : CAN_SFF_MASK);
+    fr->len = f.can_dlc > 8 ? 8 : f.can_dlc;
+    memcpy(fr->data, f.data, 8);
+    l->stats.rx_frames++;
     return true;
 }
 
-bool can_link_recv(can_link_t *l, uint32_t *ext_id, uint8_t *data, uint8_t *len)
+void can_link_get_stats(can_link_t *l, can_link_stats_t *out)
 {
-    /*
-     * Callers drain with `while (can_link_recv(...))`, so a frame we do not want
-     * has to be skipped rather than reported as "queue empty" - otherwise one
-     * stray standard-ID frame ends the pass and strands the backlog.
-     */
-    for (;;) {
-        bool ext;
-        if (!can_link_recv_any(l, ext_id, data, len, &ext)) {
-            return false;
-        }
-        if (ext) {
-            return true;
-        }
-    }
+    *out = l->stats;
+}
+
+bool can_link_recover(can_link_t *l)
+{
+    (void)l;
+    return true;
 }
 
 uint32_t host_millis(void)

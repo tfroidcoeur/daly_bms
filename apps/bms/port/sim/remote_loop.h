@@ -8,7 +8,7 @@
 #include <signal.h>
 #include <stdint.h>
 
-#include "can_socketcan.h"
+#include "sim_can.h"
 #include "remote.h"
 #include "virtual_bms.h"
 

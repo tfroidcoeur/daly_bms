@@ -1,4 +1,5 @@
 set(APP_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../..)
+set(LIB_ROOT ${APP_ROOT}/../../lib)
 
 idf_component_register(
     SRCS
@@ -10,6 +11,7 @@ idf_component_register(
         "net.c"
         "settings.c"
         "console.c"
+        "${LIB_ROOT}/input/button.c"
         "${APP_ROOT}/core/daly_proto.c"
         "${APP_ROOT}/core/bms_model.c"
         "${APP_ROOT}/core/poller.c"
@@ -33,6 +35,7 @@ idf_component_register(
         "${APP_ROOT}/ui/page_cells.c"
     INCLUDE_DIRS
         "."
+        "${LIB_ROOT}/input"
         "${APP_ROOT}/core"
         "${APP_ROOT}/ui"
         "${APP_ROOT}/ui/fonts"

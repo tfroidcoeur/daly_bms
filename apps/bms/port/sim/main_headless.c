@@ -27,7 +27,7 @@
 #include <time.h>
 
 #include "bms_model.h"
-#include "can_socketcan.h"
+#include "sim_can.h"
 #include "http_curl.h"
 #include "remote_loop.h"
 #include "daly_proto.h"
@@ -47,7 +47,7 @@ static uint32_t g_tx_ok, g_tx_fail, g_rx_frames, g_rx_undecoded;
 
 static void send_frame(can_link_t *link, const can_frame_out_t *tx)
 {
-    if (can_link_send(link, tx->id, tx->ext, tx->data, tx->len)) {
+    if (bms_can_send(link, tx)) {
         g_tx_ok++;
     } else {
         g_tx_fail++;
@@ -270,10 +270,12 @@ static void raw_loop(can_link_t *link)
                    g_tx_fail ? "   [TX FAILED]" : "");
         }
 
-        uint32_t id;
-        uint8_t data[8], len;
-        bool ext;
-        while (can_link_recv_any(link, &id, data, &len, &ext)) {
+        can_frame_t rf;
+        while (can_link_recv(link, &rf)) {
+            const uint32_t id  = rf.id;
+            const uint8_t *data = rf.data;
+            const uint8_t len  = rf.len;
+            const bool ext     = rf.ext;
             g_rx_frames++;
 
             printf("%8u  RX %s%0*X  [%u]", now, ext ? "" : "  ",
@@ -359,7 +361,7 @@ int main(int argc, char **argv)
     vbms_init(&vbms, victron && !raw);
     can_link_t link;
     /* Raw mode sees the whole bus; the normal view keeps the kernel filter. */
-    if (!can_link_open(&link, ifname, !raw)) {
+    if (!can_socketcan_open(&link, ifname, raw ? NULL : &BMS_DALY_FILTER)) {
         return 1;
     }
     signal(SIGINT, on_sigint);
@@ -384,13 +386,13 @@ int main(int argc, char **argv)
             ropts.transport = &transport;
         }
         const int rc = remote_loop(&link, &vbms, &ropts, &g_stop);
-        can_link_close(&link);
+        can_socketcan_close(&link);
         return rc;
     }
 
     if (raw) {
         raw_loop(&link);
-        can_link_close(&link);
+        can_socketcan_close(&link);
         printf("\nstopped.\n");
         return 0;
     }
@@ -418,7 +420,7 @@ int main(int argc, char **argv)
 
         uint32_t id;
         uint8_t data[8], len;
-        while (can_link_recv(&link, &id, data, &len)) {
+        while (bms_can_recv_ext(&link, &id, data, &len)) {
             g_rx_frames++;
             poller_on_frame(&poller, id, data, len, now);
         }
@@ -430,7 +432,7 @@ int main(int argc, char **argv)
         sleep_ms(2);
     }
 
-    can_link_close(&link);
+    can_socketcan_close(&link);
     printf("\nstopped.\n");
     return 0;
 }

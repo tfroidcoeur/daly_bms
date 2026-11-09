@@ -15,6 +15,7 @@
 #include "esp_heap_caps.h"
 #include "lvgl.h"
 #include "driver/rtc_io.h"
+#include "button.h"
 #include "st7305.h"
 #include "ui.h"
 
@@ -206,14 +207,10 @@ bool board_lvgl_start(void)
 
 /* ---- input: an external button, plus the onboard KEY --------------------- */
 
-/* One mechanical button: debounce and the press timer need memory between
- * polls. */
+/* One mechanical button: the pin, plus the pure state machine from lib/. */
 typedef struct {
     gpio_num_t gpio;
-    bool       was_down;
-    bool       swallow;    /* the press that woke us: its release is no input */
-    int64_t    down_at;
-    int64_t    last_edge;
+    button_t   state;
 } btn_t;
 
 static btn_t g_btn = { .gpio = BOARD_BTN_GPIO };
@@ -239,11 +236,8 @@ static void btn_init(btn_t *b)
      * brings the screen up, so its release must not also turn a page - the
      * same rule as the first press on a sleeping screen.
      */
-    if (gpio_get_level(b->gpio) == 0) {
-        b->was_down  = true;
-        b->swallow   = true;
-        b->last_edge = esp_timer_get_time();
-    }
+    button_init(&b->state, KEY_DEBOUNCE_US, KEY_LONG_PRESS_US,
+                gpio_get_level(b->gpio) == 0, esp_timer_get_time());
 }
 
 void board_key_init(void)
@@ -261,23 +255,7 @@ void board_key_init(void)
 static bool btn_poll(btn_t *b, int64_t now, bool *long_press)
 {
     const bool down = gpio_get_level(b->gpio) == 0;  /* active low */
-
-    if (down == b->was_down || now - b->last_edge < KEY_DEBOUNCE_US) {
-        return false;
-    }
-    b->last_edge = now;
-    b->was_down  = down;
-
-    if (down) {
-        b->down_at = now;
-        return false;             /* report on release, so we can time the hold */
-    }
-    if (b->swallow) {
-        b->swallow = false;
-        return false;
-    }
-    *long_press = (now - b->down_at) >= KEY_LONG_PRESS_US;
-    return true;
+    return button_update(&b->state, down, now, long_press);
 }
 
 bool board_key_poll(bool *long_press)
