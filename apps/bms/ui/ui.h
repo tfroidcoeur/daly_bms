@@ -25,7 +25,7 @@
  * Screen geometry: 400 x 300 landscape.
  *
  * The glass scans natively as 300 x 400 portrait, so the device rotates in
- * flush_cb (see port/esp32/main/board.c). The simulator draws the landscape
+ * flush_cb (see apps/bms/port/esp32/main/board.c). The simulator draws the landscape
  * buffer straight to the window - both show the same picture, which is what
  * you would see looking at the panel mounted on its side.
  */

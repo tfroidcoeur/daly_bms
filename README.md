@@ -41,9 +41,9 @@ with two alarms, and the cells of a drifted pack.*
 - Warnings replace the footer lines, worst first: bold with a warning glyph,
   alarms inverted.
 - A pack that stops answering shows `NO DATA` and drops out of the bank totals.
-- Warning rules are in `core/warnings.c` and unit-tested. Thresholds are
-  `#define`s in `core/warnings.h`, set for the reference 24S LiFePO4 bank
-  (60.0-87.6 V, also the voltage column's range, `UI_VBAR_CELLS` in `ui/ui.h`).
+- Warning rules are in `apps/bms/core/warnings.c` and unit-tested. Thresholds are
+  `#define`s in `apps/bms/core/warnings.h`, set for the reference 24S LiFePO4 bank
+  (60.0-87.6 V, also the voltage column's range, `UI_VBAR_CELLS` in `apps/bms/ui/ui.h`).
 
 **Controls:** two inputs, one cycling pages and one opening the cell detail. On
 the reference board that is one push button on GPIO0 (or the onboard KEY):
@@ -77,7 +77,7 @@ Wiring in [docs/hardware/wiring.md](docs/hardware/wiring.md#second-bus-for-the-v
 Only online packs count. Until a pack has reported its SoC, and whenever every
 pack is offline, nothing is sent, so the controller times the battery out
 rather than read zeros; without a temperature `0x356` is sent 4 bytes long.
-Rules are in `core/virtual_bms.c`.
+Rules are in `apps/bms/core/virtual_bms.c`.
 
 ## Remote reporting
 
@@ -98,14 +98,14 @@ when out of range (normal at the winch), none when no Wi-Fi is set up. Details:
 ## Layout
 
 ```
-core/        portable C99: Daly decoding, data model, poll scheduler, warnings,
-             virtual BMS. No platform headers, no I/O, no threads.
-ui/          LVGL 9 screens, shared by simulator and firmware
-port/sim/    host: SocketCAN + SDL
-port/esp32/  reference port: ESP-IDF app - TWAI, ST7305 panel, button
-tools/       daly_sim.py (fake three-BMS bus), vcan and adapter setup
-tests/       host unit tests over core/
-docs/        core design, porting guide, fonts, reference hardware
+apps/bms/core/        portable C99: Daly decoding, data model, poll scheduler,
+                      warnings, virtual BMS. No platform headers, I/O or threads.
+apps/bms/ui/          LVGL 9 screens, shared by simulator and firmware
+apps/bms/port/sim/    host: SocketCAN + SDL
+apps/bms/port/esp32/  reference port: ESP-IDF app - TWAI, ST7305 panel, button
+apps/bms/tests/       host unit tests over core/
+tools/                daly_sim.py (fake three-BMS bus), vcan and adapter setup
+docs/                 core design, porting guide, fonts, reference hardware
 ```
 
 ## Documentation
@@ -141,7 +141,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 If your packs report discharge above Daly's 30000 current bias, configure with
-`-DBMS_INVERT_CURRENT=ON` (see `DALY_CURRENT_SIGN` in `core/daly_proto.h`).
+`-DBMS_INVERT_CURRENT=ON` (see `DALY_CURRENT_SIGN` in `apps/bms/core/daly_proto.h`).
 
 Then, in two terminals:
 
@@ -151,7 +151,7 @@ Then, in two terminals:
 ```
 
 Simulator keys: `n` next page, `N` cell detail, `q` quit. It renders at 1 bpp
-like the panel; `SIM_REFLECTIVE_TINT` in `port/sim/sdl_display.c` previews the
+like the panel; `SIM_REFLECTIVE_TINT` in `apps/bms/port/sim/sdl_display.c` previews the
 panel's grey-green background.
 
 ### Other host tools
@@ -236,14 +236,14 @@ cd ~/esp/esp-idf && ./install.sh esp32s3
 ```
 
 ```bash
-idf.py -C port/esp32 set-target esp32s3
-idf.py -C port/esp32 build
-idf.py -C port/esp32 flash monitor
+idf.py -C apps/bms/port/esp32 set-target esp32s3
+idf.py -C apps/bms/port/esp32 build
+idf.py -C apps/bms/port/esp32 flash monitor
 ```
 
 Use `-C`, not `cd`: the repository root is the host CMake project. Options
 (virtual BMS on/off, current direction, diagnostic modes) are under *Daly BMS
-monitor* in `idf.py -C port/esp32 menuconfig`.
+monitor* in `idf.py -C apps/bms/port/esp32 menuconfig`.
 
 ### Flashing
 
@@ -254,7 +254,7 @@ One USB-C cable carries flashing and the console (USB serial/JTAG), as
 |------------------------------------|-----------------------------------------------------------------------------------------|
 | Nothing at `/dev/ttyACM*`          | Download mode: hold **BOOT**, click **PWR**, release BOOT. PWR is a latch (long press off) |
 | `Permission denied` on the port    | `sudo usermod -aG dialout $USER`, then log in again                                     |
-| Flash succeeds, board does not run | `idf.py -C port/esp32 erase-flash`, then flash again (this also wipes the Wi-Fi and token) |
+| Flash succeeds, board does not run | `idf.py -C apps/bms/port/esp32 erase-flash`, then flash again (this also wipes the Wi-Fi and token) |
 | Wrong port picked                  | add `-p /dev/ttyACM0`                                                                   |
 
 [bring-up-board.md](docs/hardware/bring-up-board.md) walks through the first
@@ -323,10 +323,10 @@ found`, `refused: wrong password?`, ...). The full bench checklist is
 
 ### Display driver
 
-`port/esp32/main/st7305.c` drives the ST7305, which packs a 4-wide x 2-tall
+`apps/bms/port/esp32/main/st7305.c` drives the ST7305, which packs a 4-wide x 2-tall
 pixel block per byte (15000 bytes for 300 x 400). The glass scans 300 x 400
 portrait, so `flush_cb` rotates the 400 x 300 UI (`BOARD_ROTATE_CW` in
-`port/esp32/main/board.c`). LVGL (9.5.0 on both sides)
+`apps/bms/port/esp32/main/board.c`). LVGL (9.5.0 on both sides)
 renders RGB565 and both ports reduce it to one bit with the same
 `ui_px_is_paper()`, so the simulator shows exactly what the glass will.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End to end, no hardware: the remote-reporting firmware (sim_headless
-# --server, same core/ as the board) against the avia-bms plugin in a real
+# --server, same apps/bms/core/ as the board) against the avia-bms plugin in a real
 # WordPress, with daly_sim.py playing three Daly packs that fall asleep.
 #
 #   tools/setup-vcan.sh             once (needs sudo)

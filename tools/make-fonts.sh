@@ -36,7 +36,7 @@ fi
 ASCII='0x20-0x7E,0xB0'
 SYMBOLS='0xF021,0xF071,0xF077,0xF078'
 
-mkdir -p ui/fonts
+mkdir -p apps/bms/ui/fonts
 PCF=$(mktemp -d)
 trap 'rm -rf "$PCF"' EXIT
 
@@ -57,7 +57,7 @@ while read -r STRIKE SIZE NAME SYMPX SCALE BOLD; do
         --pcf "$PCF/$STRIKE.pcf" --size "$SIZE" --name "$NAME" \
         --range "$ASCII" \
         --symbol-font "$AWESOME" --symbols "$SYMBOLS" --symbol-size "$SYMPX" \
-        --scale "$SCALE" $EMB -o "ui/fonts/$NAME.c"
+        --scale "$SCALE" $EMB -o "apps/bms/ui/fonts/$NAME.c"
 done <<'TABLE'
 6x13   13 fixed_6x13     10 1
 6x13B  13 fixed_6x13b    10 1
@@ -71,4 +71,4 @@ done <<'TABLE'
 TABLE
 
 echo
-echo "declared in ui/fonts/fonts.h, which maps UI_FONT_* onto them"
+echo "declared in apps/bms/ui/fonts/fonts.h, which maps UI_FONT_* onto them"

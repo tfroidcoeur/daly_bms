@@ -1,7 +1,7 @@
 # Host build: unit tests, the headless core monitor, and the LVGL GUI simulator.
 #
-# The ESP32 firmware is built separately with idf.py from port/esp32 - it reuses
-# core/ and ui/ verbatim, which is the point of keeping them platform-free.
+# The ESP32 firmware is built separately with idf.py from apps/bms/port/esp32 - it reuses
+# apps/bms/core and apps/bms/ui verbatim, which is the point of keeping them platform-free.
 cmake_minimum_required(VERSION 3.20)
 project(lier_bms_scherm C)
 
@@ -15,7 +15,7 @@ endif()
 
 add_compile_options(-Wall -Wextra)
 
-# Which way Daly's current points - see DALY_CURRENT_SIGN in core/daly_proto.h.
+# Which way Daly's current points - see DALY_CURRENT_SIGN in apps/bms/core/daly_proto.h.
 # Settled at bring-up: under load the current must read negative.
 option(BMS_INVERT_CURRENT "Daly reports discharge above the 30000 bias" OFF)
 if(BMS_INVERT_CURRENT)
@@ -28,60 +28,60 @@ endif()
 
 # ---------------------------------------------------------------- core (portable)
 set(BMS_CORE_SOURCES
-    core/daly_proto.c
-    core/bms_model.c
-    core/poller.c
-    core/warnings.c
-    core/virtual_bms.c
-    core/snapshot_json.c
-    core/remote.c
-    core/power.c
+    apps/bms/core/daly_proto.c
+    apps/bms/core/bms_model.c
+    apps/bms/core/poller.c
+    apps/bms/core/warnings.c
+    apps/bms/core/virtual_bms.c
+    apps/bms/core/snapshot_json.c
+    apps/bms/core/remote.c
+    apps/bms/core/power.c
 )
 add_library(bms_core STATIC ${BMS_CORE_SOURCES})
-target_include_directories(bms_core PUBLIC core)
+target_include_directories(bms_core PUBLIC apps/bms/core)
 target_compile_definitions(bms_core PUBLIC DALY_CURRENT_SIGN=${BMS_CURRENT_SIGN})
 
 # ---------------------------------------------------------------- tests
 enable_testing()
-add_executable(test_core tests/test_core.c)
+add_executable(test_core apps/bms/tests/test_core.c)
 target_link_libraries(test_core PRIVATE bms_core)
 add_test(NAME core COMMAND test_core)
 
 # The same tests against the opposite current sign. Only one setting is in use
 # at a time, and the other would otherwise never be built.
 add_library(bms_core_other_sign STATIC ${BMS_CORE_SOURCES})
-target_include_directories(bms_core_other_sign PUBLIC core)
+target_include_directories(bms_core_other_sign PUBLIC apps/bms/core)
 target_compile_definitions(bms_core_other_sign
     PUBLIC DALY_CURRENT_SIGN=${BMS_OTHER_SIGN})
-add_executable(test_core_other_sign tests/test_core.c)
+add_executable(test_core_other_sign apps/bms/tests/test_core.c)
 target_link_libraries(test_core_other_sign PRIVATE bms_core_other_sign)
 add_test(NAME core_other_sign COMMAND test_core_other_sign)
 
 # Remote reporting: snapshot encoder (against the golden fixtures shared with
 # the website plugin), check-in policy, and the power state machine.
-add_executable(test_snapshot tests/test_snapshot.c)
+add_executable(test_snapshot apps/bms/tests/test_snapshot.c)
 target_link_libraries(test_snapshot PRIVATE bms_core)
 target_compile_definitions(test_snapshot PRIVATE
     FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/remote/fixtures")
 add_test(NAME snapshot COMMAND test_snapshot)
 
-add_executable(test_remote tests/test_remote.c)
+add_executable(test_remote apps/bms/tests/test_remote.c)
 target_link_libraries(test_remote PRIVATE bms_core)
 add_test(NAME remote COMMAND test_remote)
 
-add_executable(test_power tests/test_power.c)
+add_executable(test_power apps/bms/tests/test_power.c)
 target_link_libraries(test_power PRIVATE bms_core)
 add_test(NAME power COMMAND test_power)
 
 # ---------------------------------------------------------------- headless monitor
 find_package(CURL REQUIRED)
 add_executable(sim_headless
-    port/sim/main_headless.c
-    port/sim/can_socketcan.c
-    port/sim/remote_loop.c
-    port/sim/http_curl.c
+    apps/bms/port/sim/main_headless.c
+    apps/bms/port/sim/can_socketcan.c
+    apps/bms/port/sim/remote_loop.c
+    apps/bms/port/sim/http_curl.c
 )
-target_include_directories(sim_headless PRIVATE port/sim)
+target_include_directories(sim_headless PRIVATE apps/bms/port/sim)
 target_link_libraries(sim_headless PRIVATE bms_core CURL::libcurl)
 target_compile_definitions(sim_headless PRIVATE _GNU_SOURCE)
 
@@ -103,30 +103,30 @@ if(SDL2_FOUND)
     )
     # Our lv_conf.h lives with the simulator port. LVGL 9.5 takes a directory
     # here; older 9.x took a file path in LV_CONF_PATH, so set both.
-    set(LV_BUILD_CONF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/port/sim CACHE STRING "" FORCE)
-    set(LV_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/port/sim/lv_conf.h
+    set(LV_BUILD_CONF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/apps/bms/port/sim CACHE STRING "" FORCE)
+    set(LV_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/apps/bms/port/sim/lv_conf.h
         CACHE STRING "" FORCE)
     FetchContent_MakeAvailable(lvgl)
 
     add_executable(sim
-        port/sim/main_sim.c
-        port/sim/sdl_display.c
-        port/sim/can_socketcan.c
-        ui/fonts/fixed_6x13.c
-        ui/fonts/fixed_6x13b.c
-        ui/fonts/fixed_7x14.c
-        ui/fonts/fixed_7x14b.c
-        ui/fonts/fixed_9x15.c
-        ui/fonts/fixed_9x15b.c
-        ui/fonts/fixed_10x20.c
-        ui/fonts/fixed_10x20b.c
-        ui/fonts/fixed_6x13b_2x.c
-        ui/ui.c
-        ui/page_overview.c
-        ui/page_pack.c
-        ui/page_cells.c
+        apps/bms/port/sim/main_sim.c
+        apps/bms/port/sim/sdl_display.c
+        apps/bms/port/sim/can_socketcan.c
+        apps/bms/ui/fonts/fixed_6x13.c
+        apps/bms/ui/fonts/fixed_6x13b.c
+        apps/bms/ui/fonts/fixed_7x14.c
+        apps/bms/ui/fonts/fixed_7x14b.c
+        apps/bms/ui/fonts/fixed_9x15.c
+        apps/bms/ui/fonts/fixed_9x15b.c
+        apps/bms/ui/fonts/fixed_10x20.c
+        apps/bms/ui/fonts/fixed_10x20b.c
+        apps/bms/ui/fonts/fixed_6x13b_2x.c
+        apps/bms/ui/ui.c
+        apps/bms/ui/page_overview.c
+        apps/bms/ui/page_pack.c
+        apps/bms/ui/page_cells.c
     )
-    target_include_directories(sim PRIVATE port/sim ui ui/fonts)
+    target_include_directories(sim PRIVATE apps/bms/port/sim apps/bms/ui apps/bms/ui/fonts)
     target_link_libraries(sim PRIVATE bms_core lvgl)
     target_compile_definitions(sim PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
     if(TARGET PkgConfig::SDL2)

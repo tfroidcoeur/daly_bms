@@ -9,11 +9,11 @@ docs/hardware/datasheets/*.pdf
 docs/hardware/daly/*.pdf
 
 # ESP-IDF
-port/esp32/build/
-port/esp32/sdkconfig
-port/esp32/sdkconfig.old
-port/esp32/managed_components/
-port/esp32/dependencies.lock
+apps/bms/port/esp32/build/
+apps/bms/port/esp32/sdkconfig
+apps/bms/port/esp32/sdkconfig.old
+apps/bms/port/esp32/managed_components/
+apps/bms/port/esp32/dependencies.lock
 .cache
 
 # Python bytecode from tools/
