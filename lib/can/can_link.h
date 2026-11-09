@@ -34,7 +34,14 @@ typedef struct can_link can_link_t;
 
 bool can_link_send(can_link_t *l, const can_frame_t *f);
 
-/* Non-blocking; any frame kind. False when nothing is waiting. */
+/*
+ * Non-blocking. Returns only data frames: a link never delivers RTR (remote
+ * transmission request) or error frames, so can_frame_t has no field for them and
+ * a decoder can treat every frame it is given as data.
+ * False when no wanted frame was returned. A link may also return false after
+ * skipping a bounded number of unwanted (filtered, RTR) frames, so callers simply
+ * poll again.
+ */
 bool can_link_recv(can_link_t *l, can_frame_t *f);
 
 void can_link_get_stats(can_link_t *l, can_link_stats_t *out);

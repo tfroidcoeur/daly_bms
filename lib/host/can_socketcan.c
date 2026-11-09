@@ -98,18 +98,26 @@ bool can_link_send(can_link_t *l, const can_frame_t *fr)
 
 bool can_link_recv(can_link_t *l, can_frame_t *fr)
 {
-    struct can_frame f;
-    memset(&f, 0, sizeof f);
-    const ssize_t n = read(l->fd, &f, sizeof f);
-    if (n != (ssize_t)sizeof f) {
-        return false;   /* EAGAIN on an empty queue */
+    /* RTR and error frames are never delivered (see can_link.h): skip them, but only a
+     * bounded number per call so a flood cannot hold the caller. */
+    for (int skipped = 0; skipped < 16; skipped++) {
+        struct can_frame f;
+        memset(&f, 0, sizeof f);
+        const ssize_t n = read(l->fd, &f, sizeof f);
+        if (n != (ssize_t)sizeof f) {
+            return false;   /* EAGAIN on an empty queue */
+        }
+        if (f.can_id & (CAN_RTR_FLAG | CAN_ERR_FLAG)) {
+            continue;
+        }
+        fr->ext = (f.can_id & CAN_EFF_FLAG) != 0;
+        fr->id  = f.can_id & (fr->ext ? CAN_EFF_MASK : CAN_SFF_MASK);
+        fr->len = f.can_dlc > 8 ? 8 : f.can_dlc;
+        memcpy(fr->data, f.data, 8);
+        l->stats.rx_frames++;
+        return true;
     }
-    fr->ext = (f.can_id & CAN_EFF_FLAG) != 0;
-    fr->id  = f.can_id & (fr->ext ? CAN_EFF_MASK : CAN_SFF_MASK);
-    fr->len = f.can_dlc > 8 ? 8 : f.can_dlc;
-    memcpy(fr->data, f.data, 8);
-    l->stats.rx_frames++;
-    return true;
+    return false;           /* only unwanted frames so far; the caller polls again */
 }
 
 void can_link_get_stats(can_link_t *l, can_link_stats_t *out)

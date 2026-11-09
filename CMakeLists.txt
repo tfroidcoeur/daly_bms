@@ -100,6 +100,45 @@ target_link_libraries(test_lib PRIVATE lier_common lier_host)
 target_include_directories(test_lib PRIVATE lib/test)
 add_test(NAME lib COMMAND test_lib)
 
+# ---------------------------------------------------------------- cooler core (portable)
+add_library(cooler_core STATIC
+    apps/cooler/core/sevcon_tpdo.c
+    apps/cooler/core/cooler_cfg.c
+    apps/cooler/core/cooler.c
+    apps/cooler/core/canrate_probe.c
+    apps/cooler/core/alarm_state.c
+    apps/cooler/core/cooler_cmd.c
+)
+target_include_directories(cooler_core PUBLIC apps/cooler/core lib/can lib/console)
+target_link_libraries(cooler_core PUBLIC lier_common)
+
+add_executable(test_cooler
+    apps/cooler/tests/test_cooler.c
+    apps/cooler/tests/test_sevcon.c
+    apps/cooler/tests/test_cfg.c
+    apps/cooler/tests/test_statemachine.c
+    apps/cooler/tests/test_canrate.c
+    apps/cooler/tests/test_alarm.c
+    apps/cooler/tests/test_cmd.c
+)
+target_link_libraries(test_cooler PRIVATE cooler_core)
+target_include_directories(test_cooler PRIVATE lib/test)
+add_test(NAME cooler COMMAND test_cooler)
+
+# The same sources with deliberately invalid built-in defaults, for `cfg reset`.
+add_executable(test_cooler_baddefaults
+    apps/cooler/tests/test_baddefaults.c
+    apps/cooler/core/sevcon_tpdo.c
+    apps/cooler/core/cooler_cfg.c
+    apps/cooler/core/cooler.c
+    apps/cooler/core/cooler_cmd.c
+)
+target_compile_definitions(test_cooler_baddefaults PRIVATE COOLER_DEFAULT_PUMP_ON=100)
+target_include_directories(test_cooler_baddefaults PRIVATE
+    apps/cooler/core lib/can lib/console lib/test)
+target_link_libraries(test_cooler_baddefaults PRIVATE lier_common)
+add_test(NAME cooler_baddefaults COMMAND test_cooler_baddefaults)
+
 # ---------------------------------------------------------------- headless monitor
 find_package(CURL REQUIRED)
 add_executable(sim_headless

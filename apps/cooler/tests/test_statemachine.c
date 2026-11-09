@@ -1,0 +1,851 @@
+/* cooler_t: bands, hysteresis, fail-safe, overrides. Defaults: pump 50/42, fan 65/55. */
+#include <string.h>
+
+#include "check.h"
+#include "cooler.h"
+#include "tests.h"
+
+typedef struct {
+    cooler_cfg_t cfg;
+    cooler_t     t;
+} fx_t;
+
+static void fx_init(fx_t *f, uint32_t now)
+{
+    memset(f, 0, sizeof *f);
+    cooler_cfg_defaults(&f->cfg);
+    cooler_init(&f->t, &f->cfg, now);
+}
+
+static void feed(fx_t *f, int16_t c, uint32_t now)
+{
+    sevcon_sample_t s = { c, true, 30 };
+    cooler_on_sample(&f->t, &s, now);
+}
+
+static cooler_status_t st(fx_t *f, uint32_t now)
+{
+    cooler_status_t s;
+    memset(&s, 0xA5, sizeof s);
+    cooler_tick(&f->t, now);
+    cooler_get_status(&f->t, now, &s);
+    return s;
+}
+
+static cooler_band_t band_of(int16_t c)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, c, 100);
+    return st(&f, 100).band;
+}
+
+static void test_boot_state(void)
+{
+    fx_t f;
+    fx_init(&f, 5000);
+    cooler_status_t s = st(&f, 5000);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(s.pump_on);
+    CHECK(s.fan_on);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+    CHECK_EQ(s.fan_ovr, OVR_AUTO);
+    CHECK(!s.have_valid);
+    CHECK_EQ(s.sample_count, 0);
+    CHECK_EQ(s.sample_age_ms, UINT32_MAX);
+    CHECK_EQ(s.valid_age_ms, UINT32_MAX);
+    CHECK_EQ(s.pump_changed_ms, 5000);
+    CHECK_EQ(s.fan_changed_ms, 5000);
+    /* waiting stays waiting however long it takes, outputs stay on */
+    s = st(&f, 5000 + 3600000u);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_waiting_to_ok(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 1000);
+    cooler_status_t s = st(&f, 1000);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK_EQ(s.motor_c, 30);
+    CHECK(s.have_valid);
+    CHECK(s.has_heatsink);
+    CHECK_EQ(s.heatsink_c, 30);
+    CHECK(!s.pump_on);
+    CHECK(!s.fan_on);
+    CHECK_EQ(s.pump_changed_ms, 1000);
+    CHECK_EQ(s.fan_changed_ms, 1000);
+    CHECK_EQ(s.sample_count, 1);
+    CHECK_EQ(s.sample_age_ms, 0);
+    s = st(&f, 1500);
+    CHECK_EQ(s.sample_age_ms, 500);
+    CHECK_EQ(s.valid_age_ms, 500);
+}
+
+static void test_band_edges(void)
+{
+    CHECK_EQ(band_of(-40), BAND_COOL);
+    CHECK_EQ(band_of(39), BAND_COOL);
+    CHECK_EQ(band_of(40), BAND_NORMAL);
+    CHECK_EQ(band_of(69), BAND_NORMAL);
+    CHECK_EQ(band_of(70), BAND_HOT);
+    CHECK_EQ(band_of(84), BAND_HOT);
+    CHECK_EQ(band_of(85), BAND_TOO_HOT);
+    CHECK_EQ(band_of(240), BAND_TOO_HOT);
+}
+
+static void test_pump_hysteresis(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    uint32_t now = 100;
+    feed(&f, 30, now);
+    CHECK(!st(&f, now).pump_on);
+    const struct { int16_t c; bool pump; } steps[] = {
+        { 41, false }, { 43, false }, { 49, false }, { 50, true },   /* rising: on at >= 50 */
+        { 49, true }, { 43, true }, { 42, false },                   /* falling: off at <= 42 */
+        { 43, false }, { 49, false }, { 50, true }, { 51, true },
+        { 41, false },
+    };
+    for (unsigned i = 0; i < sizeof steps / sizeof steps[0]; i++) {
+        now += 100;
+        feed(&f, steps[i].c, now);
+        CHECK_EQ(st(&f, now).pump_on, steps[i].pump);
+    }
+}
+
+static void test_fan_hysteresis(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    uint32_t now = 100;
+    feed(&f, 30, now);
+    CHECK(!st(&f, now).fan_on);
+    const struct { int16_t c; bool fan; bool pump; } steps[] = {
+        { 54, false, true }, { 56, false, true }, { 64, false, true },
+        { 65, true, true }, { 64, true, true }, { 56, true, true },
+        { 55, false, true }, { 56, false, true }, { 65, true, true },
+        { 70, true, true }, { 30, false, false },
+    };
+    for (unsigned i = 0; i < sizeof steps / sizeof steps[0]; i++) {
+        now += 100;
+        feed(&f, steps[i].c, now);
+        cooler_status_t s = st(&f, now);
+        CHECK_EQ(s.fan_on, steps[i].fan);
+        CHECK_EQ(s.pump_on, steps[i].pump);
+    }
+}
+
+static void test_sawtooth_never_toggles(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    uint32_t now = 100;
+    feed(&f, 30, now);                     /* both OFF */
+    cooler_status_t base = st(&f, now);
+    for (int i = 0; i < 200; i++) {
+        now += 100;
+        feed(&f, (int16_t)((i & 1) ? 43 : 49), now);     /* inside pump [42,50] */
+        cooler_status_t s = st(&f, now);
+        CHECK(!s.pump_on);
+        CHECK_EQ(s.pump_changed_ms, base.pump_changed_ms);
+    }
+    now += 100;
+    feed(&f, 50, now);                     /* pump ON now */
+    cooler_status_t on = st(&f, now);
+    CHECK(on.pump_on);
+    for (int i = 0; i < 200; i++) {
+        now += 100;
+        feed(&f, (int16_t)((i & 1) ? 43 : 49), now);
+        cooler_status_t s = st(&f, now);
+        CHECK(s.pump_on);
+        CHECK_EQ(s.pump_changed_ms, on.pump_changed_ms);
+    }
+    /* fan sawtooth inside [55,65], from ON */
+    now += 100;
+    feed(&f, 65, now);
+    cooler_status_t fon = st(&f, now);
+    CHECK(fon.fan_on);
+    for (int i = 0; i < 200; i++) {
+        now += 100;
+        feed(&f, (int16_t)((i & 1) ? 56 : 64), now);
+        cooler_status_t s = st(&f, now);
+        CHECK(s.fan_on);
+        CHECK_EQ(s.fan_changed_ms, fon.fan_changed_ms);
+    }
+}
+
+static void test_stale_boundary_and_recovery(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 1000);
+    CHECK_EQ(st(&f, 1000).src, SRC_OK);
+    cooler_status_t s = st(&f, 2999);               /* age 1999 < stale_ms */
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(!s.pump_on && !s.fan_on);
+    s = st(&f, 3000);                               /* age == stale_ms: stale (>=) */
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK_EQ(s.pump_changed_ms, 3000);
+    CHECK_EQ(s.motor_c, 30);                        /* last value is still reported */
+    s = st(&f, 9000);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK_EQ(s.sample_age_ms, 8000);
+
+    feed(&f, 30, 9100);                             /* recovery from a cool reading */
+    s = st(&f, 9100);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on && s.fan_on);                   /* held ON for clear_holdoff_ms */
+    feed(&f, 30, 14100);
+    s = st(&f, 14100);
+    CHECK(!s.pump_on && !s.fan_on);
+}
+
+static void test_stale_recovery_reevaluates(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    f.cfg.clear_holdoff_ms = 0;                     /* hold-off has its own tests */
+    feed(&f, 30, 100);                              /* both off */
+    st(&f, 100);
+    st(&f, 5000);                                   /* stale: both on */
+
+    feed(&f, 45, 5100);                             /* pump: between off/on -> toward ON */
+    cooler_status_t s = st(&f, 5100);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on);
+    CHECK(!s.fan_on);                               /* fan: 45 <= 55 -> off */
+    feed(&f, 42, 5200);                             /* pump <= off */
+    s = st(&f, 5200);
+    CHECK(!s.pump_on);
+    CHECK(!s.fan_on);
+
+    /* fan between its off and on points after a stale spell -> ON */
+    st(&f, 9000);
+    feed(&f, 60, 9100);
+    s = st(&f, 9100);
+    CHECK(s.pump_on && s.fan_on);
+    feed(&f, 55, 9200);                             /* fan <= off */
+    s = st(&f, 9200);
+    CHECK(s.pump_on && !s.fan_on);
+
+    st(&f, 20000);
+    feed(&f, 20, 20100);
+    s = st(&f, 20100);
+    CHECK(!s.pump_on && !s.fan_on);
+}
+
+static void test_fault_values(void)
+{
+    const int16_t bad[] = { -50, 250, -41, 241, -1000, 1000 };
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        fx_t f;
+        fx_init(&f, 0);
+        f.cfg.clear_holdoff_ms = 0;                 /* hold-off has its own tests */
+        feed(&f, 30, 100);                          /* healthy first: outputs off */
+        CHECK(!st(&f, 100).pump_on);
+        feed(&f, bad[i], 200);
+        cooler_status_t s = st(&f, 200);
+        CHECK_EQ(s.src, SRC_FAULT);
+        CHECK(s.pump_on && s.fan_on);
+        CHECK_EQ(s.motor_c, 30);                    /* last valid is retained */
+        CHECK_EQ(s.sample_age_ms, 0);               /* a faulted sample is "received" */
+        CHECK_EQ(s.valid_age_ms, 100);
+        feed(&f, 30, 300);                          /* recovery */
+        s = st(&f, 300);
+        CHECK_EQ(s.src, SRC_OK);
+        CHECK(!s.pump_on && !s.fan_on);
+    }
+}
+
+static void test_fault_edges_valid(void)
+{
+    const int16_t ok[] = { -40, 240, 0 };            /* min_valid, max_valid */
+    for (unsigned i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        fx_t f;
+        fx_init(&f, 0);
+        feed(&f, ok[i], 100);
+        CHECK_EQ(st(&f, 100).src, SRC_OK);
+    }
+    /* configurable window */
+    fx_t f;
+    fx_init(&f, 0);
+    f.cfg.min_valid = -10;
+    f.cfg.max_valid = 150;
+    feed(&f, -10, 100);
+    CHECK_EQ(st(&f, 100).src, SRC_OK);
+    feed(&f, -11, 200);
+    CHECK_EQ(st(&f, 200).src, SRC_FAULT);
+    feed(&f, 150, 300);
+    CHECK_EQ(st(&f, 300).src, SRC_OK);
+    feed(&f, 151, 400);
+    CHECK_EQ(st(&f, 400).src, SRC_FAULT);
+}
+
+static void test_fault_then_stale(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 250, 1000);                            /* fault is the first sample ever */
+    cooler_status_t s = st(&f, 1000);
+    CHECK_EQ(s.src, SRC_FAULT);
+    CHECK(!s.have_valid);
+    CHECK(s.pump_on && s.fan_on);
+    s = st(&f, 2999);
+    CHECK_EQ(s.src, SRC_FAULT);                     /* faulted sample resets the stale timer */
+    s = st(&f, 3000);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_bus_off(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    f.cfg.clear_holdoff_ms = 0;                     /* hold-off has its own tests */
+    feed(&f, 30, 100);
+    CHECK(!st(&f, 100).pump_on);
+    cooler_set_bus_off(&f.t, true, 200);
+    cooler_status_t s = st(&f, 200);
+    CHECK_EQ(s.src, SRC_BUS_OFF);
+    CHECK(s.pump_on && s.fan_on);
+    feed(&f, 30, 300);                              /* a sample while bus off changes nothing */
+    s = st(&f, 300);
+    CHECK_EQ(s.src, SRC_BUS_OFF);
+    CHECK(s.pump_on && s.fan_on);
+    cooler_set_bus_off(&f.t, false, 400);
+    s = st(&f, 400);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(!s.pump_on && !s.fan_on);
+
+    /* bus off lasting past the stale time -> stale after it clears, until a sample */
+    cooler_set_bus_off(&f.t, true, 500);
+    cooler_set_bus_off(&f.t, false, 5000);
+    s = st(&f, 5000);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+
+    /* bus off from boot, before any sample */
+    fx_init(&f, 0);
+    cooler_set_bus_off(&f.t, true, 10);
+    CHECK_EQ(st(&f, 10).src, SRC_BUS_OFF);
+}
+
+static void test_override_basic(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 100);
+    CHECK(!st(&f, 100).pump_on);
+
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_ON, 200);
+    cooler_status_t s = st(&f, 200);
+    CHECK(s.pump_on);
+    CHECK(!s.fan_on);                               /* independent */
+    CHECK_EQ(s.pump_ovr, OVR_ON);
+    CHECK_EQ(s.fan_ovr, OVR_AUTO);
+
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_AUTO, 300);
+    s = st(&f, 300);
+    CHECK(!s.pump_on);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+
+    feed(&f, 70, 400);                              /* both want to run */
+    s = st(&f, 400);
+    CHECK(s.pump_on && s.fan_on);
+    cooler_set_override(&f.t, COOLER_FAN, OVR_OFF, 400);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 400);
+    feed(&f, 70, 450);
+    s = st(&f, 450);
+    CHECK(!s.pump_on && !s.fan_on);                 /* manual OFF holds while data is good */
+    CHECK_EQ(s.pump_ovr, OVR_OFF);
+    CHECK_EQ(s.fan_ovr, OVR_OFF);
+}
+
+static void test_override_expiry(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 70, 100);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 1000);
+    uint32_t now;
+    for (now = 1000; now < 1000 + 600000; now += 1000) {    /* keep data fresh */
+        feed(&f, 70, now);
+        cooler_status_t s = st(&f, now);
+        CHECK(!s.pump_on);
+        CHECK_EQ(s.pump_ovr, OVR_OFF);
+    }
+    feed(&f, 70, 600999);
+    cooler_status_t s = st(&f, 600999);              /* 1 ms short of override_ms */
+    CHECK(!s.pump_on);
+    feed(&f, 70, 601000);
+    s = st(&f, 601000);                              /* exactly override_ms */
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+    CHECK(s.pump_on);
+
+    /* ON expires back to the auto result (off at 30 degC) */
+    fx_init(&f, 0);
+    feed(&f, 30, 0);
+    cooler_set_override(&f.t, COOLER_FAN, OVR_ON, 0);
+    for (now = 0; now < 600000; now += 1000) {
+        feed(&f, 30, now);
+        CHECK(st(&f, now).fan_on);
+    }
+    feed(&f, 30, 600000);
+    s = st(&f, 600000);
+    CHECK(!s.fan_on);
+    CHECK_EQ(s.fan_ovr, OVR_AUTO);
+
+    /* the time comes from cfg */
+    fx_init(&f, 0);
+    f.cfg.override_ms = 5000;
+    feed(&f, 30, 0);
+    cooler_set_override(&f.t, COOLER_FAN, OVR_ON, 0);
+    feed(&f, 30, 4999);
+    CHECK(st(&f, 4999).fan_on);
+    feed(&f, 30, 5000);
+    CHECK(!st(&f, 5000).fan_on);
+}
+
+static void test_override_wraparound(void)
+{
+    fx_t f;
+    const uint32_t base = UINT32_MAX - 1500;         /* ticks cross the wrap */
+    fx_init(&f, base);
+    feed(&f, 70, base);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, base + 200);
+    uint32_t now = base + 200;
+    for (uint32_t i = 0; i < 599; i++) {
+        now += 1000;
+        feed(&f, 70, now);
+        CHECK(!st(&f, now).pump_on);
+    }
+    CHECK(now < base);                               /* we did wrap */
+    now += 1000;                                     /* base+200 + 600000 exactly */
+    feed(&f, 70, now);
+    cooler_status_t s = st(&f, now);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+    CHECK(s.pump_on);
+
+    /* stale across the wrap */
+    fx_init(&f, 0);
+    feed(&f, 30, UINT32_MAX - 999);
+    CHECK_EQ(st(&f, UINT32_MAX - 999 + 1999).src, SRC_OK);    /* wraps to 999 */
+    CHECK_EQ(st(&f, UINT32_MAX - 999 + 2000).src, SRC_STALE);
+
+    /* an override set "in the future" of a tick (tick lags) does not expire */
+    fx_init(&f, 1000);
+    feed(&f, 70, 1000);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 1010);
+    feed(&f, 70, 1005);
+    CHECK_EQ(st(&f, 1005).pump_ovr, OVR_OFF);
+}
+
+static void test_override_off_ignored_when_unsafe(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    f.cfg.clear_holdoff_ms = 0;                     /* hold-off has its own tests */
+    feed(&f, 30, 100);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 100);
+    cooler_set_override(&f.t, COOLER_FAN, OVR_OFF, 100);
+    CHECK(!st(&f, 100).pump_on);
+
+    feed(&f, 250, 200);                              /* fault */
+    cooler_status_t s = st(&f, 200);
+    CHECK_EQ(s.src, SRC_FAULT);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK_EQ(s.pump_ovr, OVR_OFF);                   /* the request is remembered */
+
+    feed(&f, 30, 300);                               /* data returns: OFF applies again */
+    s = st(&f, 300);
+    CHECK(!s.pump_on && !s.fan_on);
+
+    st(&f, 2300);                                    /* stale */
+    s = st(&f, 2300);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+
+    feed(&f, 30, 2400);
+    cooler_set_bus_off(&f.t, true, 2400);
+    s = st(&f, 2400);
+    CHECK(s.pump_on && s.fan_on);
+
+    /* never any sample */
+    fx_init(&f, 0);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 0);
+    cooler_set_override(&f.t, COOLER_FAN, OVR_OFF, 0);
+    s = st(&f, 10);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(s.pump_on && s.fan_on);
+
+    /* manual ON is fine under any condition */
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_ON, 20);
+    CHECK(st(&f, 20).pump_on);
+}
+
+static void test_min_max_tracking(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 250, 100);                              /* fault first: nothing tracked */
+    cooler_status_t s = st(&f, 100);
+    CHECK(!s.have_valid);
+    feed(&f, 50, 200);
+    feed(&f, 30, 300);
+    feed(&f, 60, 400);
+    feed(&f, 250, 500);
+    feed(&f, -50, 600);
+    feed(&f, 241, 700);
+    feed(&f, -41, 800);
+    s = st(&f, 800);
+    CHECK_EQ(s.min_c, 30);
+    CHECK_EQ(s.max_c, 60);
+    CHECK_EQ(s.sample_count, 8);                     /* every received sample counts */
+    CHECK_EQ(s.motor_c, 60);
+    feed(&f, -5, 900);
+    feed(&f, 100, 1000);
+    s = st(&f, 1000);
+    CHECK_EQ(s.min_c, -5);
+    CHECK_EQ(s.max_c, 100);
+}
+
+static void test_cfg_change_at_runtime(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 35, 100);
+    CHECK(!st(&f, 100).pump_on);                     /* 35 < 50 */
+    f.cfg.pump_on = 35;
+    f.cfg.pump_off = 30;
+    cooler_tick(&f.t, 150);
+    CHECK(st(&f, 150).pump_on);                      /* next tick sees new threshold */
+    f.cfg.pump_off = 36;
+    f.cfg.pump_on = 40;
+    CHECK(!st(&f, 160).pump_on);
+    f.cfg.stale_ms = 300;
+    CHECK_EQ(st(&f, 300).src, SRC_OK);
+    CHECK_EQ(st(&f, 400).src, SRC_STALE);
+    f.cfg.cool_max = 30;
+    f.cfg.stale_ms = 2000;
+    CHECK_EQ(st(&f, 400).band, BAND_NORMAL);         /* 35 >= new cool_max */
+}
+
+static void test_change_times(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 1000);
+    cooler_status_t s = st(&f, 1000);
+    CHECK_EQ(s.pump_changed_ms, 1000);
+    feed(&f, 52, 2000);
+    s = st(&f, 2000);
+    CHECK(s.pump_on);
+    CHECK_EQ(s.pump_changed_ms, 2000);
+    CHECK_EQ(s.fan_changed_ms, 1000);
+    feed(&f, 53, 2500);
+    s = st(&f, 2500);
+    CHECK_EQ(s.pump_changed_ms, 2000);
+}
+
+static void test_stale_survives_age_wrap(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 1000);
+    CHECK_EQ(st(&f, 1000).src, SRC_OK);
+    CHECK_EQ(st(&f, 3000).src, SRC_STALE);
+    /* The signed age wraps after 2^31 ms: it must not bring the source back to OK. */
+    const uint32_t steps[] = { 0x40000000u, 0x7FFFFFFFu, 0x80000000u, 0x80000000u + 1000u,
+                               0xC0000000u, 0xFFFFFFFFu };
+    for (size_t i = 0; i < sizeof steps / sizeof steps[0]; i++) {
+        cooler_status_t s = st(&f, 1000u + steps[i]);
+        CHECK_EQ(s.src, SRC_STALE);
+        CHECK(s.pump_on);
+        CHECK(s.fan_on);
+    }
+    /* only a new sample clears the latch */
+    feed(&f, 30, 5000u);
+    CHECK_EQ(st(&f, 5000u).src, SRC_OK);
+}
+
+/* Overheating (TOO_HOT with good data) forces both outputs ON; a manual OFF never wins. */
+static void test_too_hot_cancels_off_override(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 84, 100);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 100);
+    cooler_set_override(&f.t, COOLER_FAN, OVR_OFF, 100);
+    cooler_status_t s = st(&f, 100);
+    CHECK_EQ(s.band, BAND_HOT);
+    CHECK(!s.pump_on && !s.fan_on);
+
+    feed(&f, 85, 200);                               /* enters TOO_HOT */
+    s = st(&f, 200);
+    CHECK_EQ(s.band, BAND_TOO_HOT);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);                  /* the OFF was cancelled, not parked */
+    CHECK_EQ(s.fan_ovr, OVR_AUTO);
+
+    feed(&f, 84, 300);                               /* leaves TOO_HOT: hysteresis, not OFF */
+    s = st(&f, 300);
+    CHECK_EQ(s.band, BAND_HOT);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+    CHECK(s.pump_on);                                /* 84 > pump_off 42 and was on */
+    CHECK(s.fan_on);                                 /* 84 > fan_off 55 and was on */
+
+    /* an ON override survives entering TOO_HOT */
+    fx_init(&f, 0);
+    feed(&f, 60, 0);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_ON, 0);
+    feed(&f, 90, 100);
+    s = st(&f, 100);
+    CHECK_EQ(s.pump_ovr, OVR_ON);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_too_hot_rejects_off_override(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 90, 100);
+    CHECK_EQ(st(&f, 100).band, BAND_TOO_HOT);
+    CHECK(!cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 100));
+    CHECK(!cooler_set_override(&f.t, COOLER_FAN, OVR_OFF, 100));
+    cooler_status_t s = st(&f, 100);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+    CHECK_EQ(s.fan_ovr, OVR_AUTO);
+
+    /* when it cools down the rejected OFF must not apply */
+    feed(&f, 60, 200);
+    s = st(&f, 200);
+    CHECK(s.pump_on);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+
+    /* ON and AUTO are accepted in TOO_HOT, OFF outside it too */
+    feed(&f, 90, 300);
+    CHECK(cooler_set_override(&f.t, COOLER_PUMP, OVR_ON, 300));
+    CHECK(cooler_set_override(&f.t, COOLER_PUMP, OVR_AUTO, 300));
+    feed(&f, 30, 400);
+    CHECK(cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 400));
+}
+
+static void test_too_hot_forces_on_with_high_thresholds(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    f.cfg.pump_on = 85;                              /* valid: == too_hot_min */
+    f.cfg.fan_on = 85;
+    CHECK(cooler_cfg_validate(&f.cfg) == NULL);
+    feed(&f, 30, 100);
+    cooler_status_t s = st(&f, 100);
+    CHECK(!s.pump_on && !s.fan_on);                  /* cool: both off */
+    feed(&f, 85, 200);
+    s = st(&f, 200);
+    CHECK_EQ(s.band, BAND_TOO_HOT);
+    CHECK(s.pump_on && s.fan_on);
+
+    /* thresholds moved past too_hot_min at runtime make the config invalid
+     * (CFG_INVALID path, not the TOO_HOT branch): both outputs still forced ON */
+    fx_init(&f, 0);
+    feed(&f, 30, 100);
+    f.cfg.pump_on = 100;
+    f.cfg.fan_on = 100;
+    feed(&f, 90, 200);
+    s = st(&f, 200);
+    CHECK_EQ(s.band, BAND_TOO_HOT);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+/* After a stale/fault/bus-off/invalid-cfg spell the outputs stay ON until the source has
+ * been continuously OK for clear_holdoff_ms (default 5000). */
+static void test_default_holdoff_is_5000(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    CHECK_EQ(f.cfg.clear_holdoff_ms, 5000);
+}
+
+static void test_recovery_holdoff_after_stale(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 1000);
+    CHECK(!st(&f, 1000).pump_on);
+    CHECK_EQ(st(&f, 3000).src, SRC_STALE);
+
+    feed(&f, 30, 4000);                              /* clean recovery */
+    cooler_status_t s = st(&f, 4000);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on && s.fan_on);                    /* hold-off running */
+    feed(&f, 30, 8999);
+    s = st(&f, 8999);
+    CHECK(s.pump_on && s.fan_on);
+    feed(&f, 30, 9000);                              /* 5000 ms after the first OK */
+    s = st(&f, 9000);
+    CHECK(!s.pump_on && !s.fan_on);
+}
+
+static void test_recovery_holdoff_after_fault_and_bus_off(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 0);
+    feed(&f, 250, 1000);                             /* fault */
+    CHECK_EQ(st(&f, 1000).src, SRC_FAULT);
+    feed(&f, 30, 1500);
+    CHECK(st(&f, 1500).pump_on);
+    feed(&f, 30, 6499);
+    CHECK(st(&f, 6499).pump_on);
+    feed(&f, 30, 6500);
+    CHECK(!st(&f, 6500).pump_on);
+
+    cooler_set_bus_off(&f.t, true, 7000);
+    CHECK(st(&f, 7000).pump_on);
+    cooler_set_bus_off(&f.t, false, 7100);
+    feed(&f, 30, 7100);
+    CHECK(st(&f, 7100).pump_on);
+    feed(&f, 30, 12099);
+    CHECK(st(&f, 12099).pump_on);
+    feed(&f, 30, 12100);
+    CHECK(!st(&f, 12100).pump_on);
+
+    /* an OFF override does not bypass the hold-off */
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 12200);
+    feed(&f, 250, 12300);
+    feed(&f, 30, 12400);
+    CHECK(st(&f, 12400).pump_on);
+}
+
+static void test_fault_valid_alternation_does_not_chatter(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 0);
+    int toggles = 0;
+    bool prev = false;
+    for (uint32_t i = 1; i <= 40; i++) {
+        feed(&f, (i & 1u) ? 250 : 30, i * 250);
+        const bool on = st(&f, i * 250).pump_on;
+        if (i > 1 && on != prev) {
+            toggles++;
+        }
+        prev = on;
+    }
+    CHECK_EQ(toggles, 0);
+    CHECK(prev);
+    CHECK(st(&f, 10000).fan_on);
+}
+
+static void test_holdoff_restarts_and_is_configurable(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 0);
+    feed(&f, 250, 100);
+    feed(&f, 30, 200);
+    feed(&f, 30, 4000);
+    feed(&f, 250, 4100);                             /* spell again: the run restarts */
+    feed(&f, 30, 4200);
+    feed(&f, 30, 9100);                              /* only 4900 ms of clean run */
+    CHECK(st(&f, 9100).pump_on);
+    feed(&f, 30, 9200);
+    CHECK(!st(&f, 9200).pump_on);
+
+    fx_init(&f, 0);
+    f.cfg.clear_holdoff_ms = 0;
+    feed(&f, 30, 0);
+    feed(&f, 250, 100);
+    CHECK(st(&f, 100).pump_on);
+    feed(&f, 30, 200);
+    CHECK(!st(&f, 200).pump_on);                     /* 0 = immediately */
+}
+
+/* An invalid configuration cannot be trusted to decide anything: outputs ON. */
+static void test_invalid_cfg_forces_on(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 0);
+    cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 0);
+    CHECK(!st(&f, 0).pump_on);
+
+    f.cfg.pump_on = 30;                              /* pump_off 42 >= pump_on: invalid */
+    feed(&f, 35, 100);
+    cooler_status_t s = st(&f, 100);
+    CHECK_EQ(s.src, SRC_CFG_INVALID);
+    CHECK(s.pump_on && s.fan_on);
+
+    f.cfg.pump_on = 50;                              /* repaired */
+    feed(&f, 30, 200);
+    s = st(&f, 200);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on && s.fan_on);                    /* hold-off applies after it too */
+    feed(&f, 30, 5200);
+    s = st(&f, 5200);
+    CHECK(!s.fan_on);
+    CHECK(!s.pump_on);                               /* the OFF override is still there */
+
+    /* invalid before the first sample as well */
+    fx_init(&f, 0);
+    f.cfg.fan_off = 70;
+    feed(&f, 30, 0);
+    s = st(&f, 0);
+    CHECK_EQ(s.src, SRC_CFG_INVALID);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_set_override_bounds(void)
+{
+    fx_t f;
+    fx_init(&f, 0);
+    feed(&f, 30, 100);
+    const cooler_t before = f.t;
+    CHECK(!cooler_set_override(&f.t, (cooler_out_t)2, OVR_ON, 100));
+    CHECK(!cooler_set_override(&f.t, (cooler_out_t)-1, OVR_ON, 100));
+    CHECK(!cooler_set_override(&f.t, (cooler_out_t)1000, OVR_OFF, 100));
+    CHECK(!cooler_set_override(&f.t, COOLER_PUMP, (cooler_ovr_t)3, 100));
+    CHECK(!cooler_set_override(&f.t, COOLER_FAN, (cooler_ovr_t)-1, 100));
+    CHECK(memcmp(&before, &f.t, sizeof before) == 0);        /* nothing was touched */
+    CHECK(cooler_set_override(&f.t, COOLER_FAN, OVR_ON, 100));
+}
+
+const test_case_t tests_cooler[] = {
+    { "boot state",                  test_boot_state },
+    { "waiting -> ok",               test_waiting_to_ok },
+    { "band edges",                  test_band_edges },
+    { "pump hysteresis",             test_pump_hysteresis },
+    { "fan hysteresis",              test_fan_hysteresis },
+    { "sawtooth never toggles",      test_sawtooth_never_toggles },
+    { "stale boundary + recovery",   test_stale_boundary_and_recovery },
+    { "stale recovery re-evaluates", test_stale_recovery_reevaluates },
+    { "fault values + recovery",     test_fault_values },
+    { "fault window edges",          test_fault_edges_valid },
+    { "fault then stale",            test_fault_then_stale },
+    { "bus off",                     test_bus_off },
+    { "override basic",              test_override_basic },
+    { "override expiry",             test_override_expiry },
+    { "override wrap-around",        test_override_wraparound },
+    { "override off vs fail-safe",   test_override_off_ignored_when_unsafe },
+    { "min/max ignore faults",       test_min_max_tracking },
+    { "cfg change at runtime",       test_cfg_change_at_runtime },
+    { "output change times",         test_change_times },
+    { "stale survives age wrap",     test_stale_survives_age_wrap },
+    { "too hot cancels OFF override", test_too_hot_cancels_off_override },
+    { "too hot rejects OFF override", test_too_hot_rejects_off_override },
+    { "too hot forces ON",           test_too_hot_forces_on_with_high_thresholds },
+    { "default hold-off 5000",       test_default_holdoff_is_5000 },
+    { "recovery hold-off (stale)",   test_recovery_holdoff_after_stale },
+    { "recovery hold-off (fault/bus)", test_recovery_holdoff_after_fault_and_bus_off },
+    { "fault/valid no chatter",      test_fault_valid_alternation_does_not_chatter },
+    { "hold-off restart + config",   test_holdoff_restarts_and_is_configurable },
+    { "invalid cfg forces ON",       test_invalid_cfg_forces_on },
+    { "set_override bounds",         test_set_override_bounds },
+    { NULL, NULL }
+};
