@@ -31,6 +31,18 @@ lv_display_t *sim_display_init(const sim_display_cfg_t *cfg);
  */
 bool sim_poll_events(void (*on_key)(char key, void *ctx), void *ctx);
 
+/*
+ * Optional: call `cb(ctx)` for every left mouse click in the window. Not set by
+ * default, so simulators that never call this see no change.
+ */
+void sim_set_click_cb(void (*cb)(void *ctx), void *ctx);
+
+/*
+ * Optional: also deliver the keys 'd' and 't' to `cb`. They are not passed to
+ * sim_poll_events' on_key, so simulators that do not register here are unchanged.
+ */
+void sim_set_extra_key_cb(void (*cb)(char key, void *ctx), void *ctx);
+
 /* Write the visible area of the current framebuffer to a binary PPM. */
 bool sim_screenshot(const char *path);
 

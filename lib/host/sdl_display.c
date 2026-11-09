@@ -157,6 +157,24 @@ lv_display_t *sim_display_init(const sim_display_cfg_t *cfg)
     return disp;
 }
 
+static void (*g_click_cb)(void *ctx);
+static void *g_click_ctx;
+
+void sim_set_click_cb(void (*cb)(void *ctx), void *ctx)
+{
+    g_click_cb  = cb;
+    g_click_ctx = ctx;
+}
+
+static void (*g_xkey_cb)(char key, void *ctx);
+static void *g_xkey_ctx;
+
+void sim_set_extra_key_cb(void (*cb)(char key, void *ctx), void *ctx)
+{
+    g_xkey_cb  = cb;
+    g_xkey_ctx = ctx;
+}
+
 bool sim_poll_events(void (*on_key)(char key, void *ctx), void *ctx)
 {
     SDL_Event e;
@@ -164,6 +182,10 @@ bool sim_poll_events(void (*on_key)(char key, void *ctx), void *ctx)
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
             return false;
+        }
+        if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT &&
+            g_click_cb) {
+            g_click_cb(g_click_ctx);
         }
         if (e.type == SDL_KEYDOWN) {
             switch (e.key.keysym.sym) {
@@ -174,6 +196,12 @@ bool sim_poll_events(void (*on_key)(char key, void *ctx), void *ctx)
             case SDLK_n:
                 if (on_key) {
                     on_key(e.key.keysym.mod & KMOD_SHIFT ? 'N' : 'n', ctx);
+                }
+                break;
+            case SDLK_d:
+            case SDLK_t:
+                if (g_xkey_cb) {
+                    g_xkey_cb(e.key.keysym.sym == SDLK_d ? 'd' : 't', g_xkey_ctx);
                 }
                 break;
             default:

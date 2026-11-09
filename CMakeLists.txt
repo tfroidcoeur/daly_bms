@@ -166,10 +166,10 @@ if(SDL2_FOUND)
         GIT_TAG        v9.5.0
         GIT_SHALLOW    TRUE
     )
-    # Our lv_conf.h lives with the simulator port. LVGL 9.5 takes a directory
+    # Our lv_conf.h lives in tools/, shared by both simulators. LVGL 9.5 takes a directory
     # here; older 9.x took a file path in LV_CONF_PATH, so set both.
-    set(LV_BUILD_CONF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/apps/bms/port/sim CACHE STRING "" FORCE)
-    set(LV_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/apps/bms/port/sim/lv_conf.h
+    set(LV_BUILD_CONF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tools CACHE STRING "" FORCE)
+    set(LV_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/tools/lv_conf.h
         CACHE STRING "" FORCE)
     FetchContent_MakeAvailable(lvgl)
 
@@ -211,6 +211,24 @@ if(SDL2_FOUND)
         target_link_libraries(sim PRIVATE ${SDL2_LIBRARIES})
     endif()
     target_link_libraries(sim PRIVATE m)
+
+    add_executable(sim_cooler
+        apps/cooler/port/sim/main_sim.c
+        apps/cooler/ui/ui_cooler.c
+        apps/cooler/ui/gauge.c
+        apps/cooler/ui/status_row.c
+        apps/cooler/ui/page_detail.c
+        apps/cooler/ui/alarm_ui.c
+    )
+    target_include_directories(sim_cooler PRIVATE apps/cooler/ui apps/cooler/port/sim)
+    target_link_libraries(sim_cooler PRIVATE cooler_core lier_host lvgl m)
+    target_compile_definitions(sim_cooler PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
+    if(TARGET PkgConfig::SDL2)
+        target_link_libraries(sim_cooler PRIVATE PkgConfig::SDL2)
+    else()
+        target_include_directories(sim_cooler PRIVATE ${SDL2_INCLUDE_DIRS})
+        target_link_libraries(sim_cooler PRIVATE ${SDL2_LIBRARIES})
+    endif()
 else()
     message(WARNING "SDL2 not found - the GUI simulator will not be built. "
                     "Install it with: sudo apt install libsdl2-dev")
