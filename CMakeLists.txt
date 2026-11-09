@@ -235,6 +235,7 @@ if(SDL2_FOUND)
         apps/cooler/ui/status_row.c
         apps/cooler/ui/page_detail.c
         apps/cooler/ui/alarm_ui.c
+        apps/cooler/ui/fonts/font_cooler_digits_180.c
     )
     target_include_directories(sim_cooler PRIVATE apps/cooler/ui apps/cooler/port/sim)
     target_link_libraries(sim_cooler PRIVATE cooler_core lier_host lvgl m)
