@@ -2,7 +2,7 @@
 
 How the display reports the bank to the club website (`avia-bms` WordPress
 plugin on <https://www.avia-dpc.be>). This document is the contract between the
-firmware (`core/remote.c`, `core/snapshot_json.c`) and the plugin; both test
+firmware (`apps/bms/core/remote.c`, `apps/bms/core/snapshot_json.c`) and the plugin; both test
 suites check against the files in [`remote/`](remote/).
 
 ## Shape

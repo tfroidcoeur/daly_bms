@@ -1,7 +1,7 @@
 /*
  * Talking to the club website: check in, and upload a snapshot when asked.
  *
- * The wire format and the rules are in docs/remote-protocol.md. This module is
+ * The wire format and the rules are in docs/bms/remote-protocol.md. This module is
  * the policy half - when to check in, what a reply means, back-off, the report
  * cap - and does no I/O of its own. The port supplies a transport (libcurl on
  * the host, esp_http_client on the board) and a clock.
@@ -117,7 +117,7 @@ uint32_t remote_seconds_until_checkin(const remote_state_t *s, uint32_t now_s);
 bool remote_wait_is_deep(uint32_t seconds);
 
 /*
- * Parse a check-in reply strictly (see the table in docs/remote-protocol.md).
+ * Parse a check-in reply strictly (see the table in docs/bms/remote-protocol.md).
  * Accepts exactly the keys cmd, next_s, req and the optional live_s (0 ..
  * REMOTE_LIVE_S_MAX; REMOTE_LIVE_UNSET in `out` when absent) in any order, with
  * optional whitespace; rejects unknown keys, duplicates, wrong types,

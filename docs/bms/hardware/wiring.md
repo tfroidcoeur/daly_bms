@@ -148,7 +148,7 @@ a second, and the pack bus should no longer carry them.
 
 Check termination with a multimeter before powering anything: across the assembled,
 unpowered bus, CANH-CANL should read about **60 ohm**. See
-[sn65hvd230.md](sn65hvd230.md#termination).
+[sn65hvd230.md](../../common/hardware/sn65hvd230.md#termination).
 
 ## Safety during development
 

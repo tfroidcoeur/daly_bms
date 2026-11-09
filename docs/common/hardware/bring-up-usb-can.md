@@ -1,12 +1,12 @@
 # Bench bring-up: laptop + USB-CAN adapter + three Daly packs
 
-The host simulator and the firmware share `core/` and `ui/` verbatim, so a
+The host simulator and the firmware share `apps/bms/core/` and `apps/bms/ui/` verbatim, so a
 USB-CAN adapter on the laptop exercises the same decoder, the same poll
 schedule and the same screens the ESP32 will run - with a two-second rebuild
 instead of a flash cycle. Do the protocol validation here. Move to the board
 only once the numbers are known good.
 
-This is the laptop variant of [wiring.md](wiring.md#bring-up-order) steps 2-5.
+This is the laptop variant of [wiring.md](../../bms/hardware/wiring.md#bring-up-order) steps 2-5.
 No ESP32 and no SN65HVD230 are involved: the adapter has its own transceiver.
 
 ---
@@ -165,7 +165,7 @@ next place to look, and the only place that separates the causes.
 
 ## 5. Validate the decode table - the actual point of this session
 
-[daly-can-protocol.md](daly-can-protocol.md) now carries
+[daly-can-protocol.md](../../bms/hardware/daly-can-protocol.md) now carries
 **Daly's own protocol document V1.0** alongside the community
 reverse-engineering this project was built from. They agree on `0x90`, `0x91`,
 `0x92`, `0x93` and `0x97`, which is strong evidence but not the same thing as
@@ -191,8 +191,8 @@ Each targets one assumption, and each fails distinctively:
 | Check | Against | If wrong |
 |---|---|---|
 | Pack voltage | a multimeter across the terminals | scaling - we assume 0.1 V units |
-| **Current at rest** | should be ~0 A with nothing connected | **~±3000 A means the 30000 offset is wrong** (`core/daly_proto.h:117`) |
-| **Temperature** | a room thermometer | **~40 C out either way means the 40 offset is wrong** (`core/daly_proto.h:123`) |
+| **Current at rest** | should be ~0 A with nothing connected | **~±3000 A means the 30000 offset is wrong** (`apps/bms/core/daly_proto.h:117`) |
+| **Temperature** | a room thermometer | **~40 C out either way means the 40 offset is wrong** (`apps/bms/core/daly_proto.h:123`) |
 | **Sum of the cell voltages** | should equal the measured pack voltage | `0x95` ordering, scaling and multi-frame reassembly, all in one number |
 | Cell count | the pack in front of you | `0x94` - and this one gates the others |
 
@@ -253,7 +253,7 @@ charging by our convention.
 
 This is the one check here with a known way to fail: the Daly drivers in
 circulation disagree about which way the current points (see
-[daly-can-protocol.md](daly-can-protocol.md#0x90---pack-voltage-current-soc)).
+[daly-can-protocol.md](../../bms/hardware/daly-can-protocol.md#0x90---pack-voltage-current-soc)).
 If it reads positive under load, nothing is broken - enable
 `CONFIG_BMS_INVERT_CURRENT` in `idf.py menuconfig` (or rebuild the host with
 `-DBMS_INVERT_CURRENT=ON`) and check again. `daly_sim.py --invert-current`
@@ -265,7 +265,7 @@ either way; they read the BMS's own charging state from `0x93`.
 ### What cannot be checked this way
 
 `0x98` faults are named on screen from Daly's table (see
-[daly-can-protocol.md](daly-can-protocol.md#0x98---failure--alarm-flags)), which
+[daly-can-protocol.md](../../bms/hardware/daly-can-protocol.md#0x98---failure--alarm-flags)), which
 dbus-serialbattery corroborates - but no bit has yet been seen set on this
 project's hardware. If you can provoke a real one (a charge attempt below the
 pack's charge-temperature limit is the gentlest), check that the name on the pack
@@ -276,8 +276,8 @@ cross-check for it.
 
 ### When something is wrong
 
-Fix `core/daly_proto.c`, then
-**add a case to `tests/test_core.c` using the real bytes you captured**, so the
+Fix `apps/bms/core/daly_proto.c`, then
+**add a case to `apps/bms/tests/test_core.c` using the real bytes you captured**, so the
 correction is pinned by a test rather than by memory. Rebuild, re-check. Do not
 move on until every number matches.
 

@@ -40,5 +40,5 @@ CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
 # This board has the second transceiver fitted: Victron frames on their own
-# 500 kbit/s bus, TX GPIO44, RX GPIO1 (docs/hardware/wiring.md).
+# 500 kbit/s bus, TX GPIO44, RX GPIO1 (docs/bms/hardware/wiring.md).
 CONFIG_BMS_VICTRON_SEPARATE_BUS=y

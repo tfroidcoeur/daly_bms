@@ -2,7 +2,7 @@
  * ESP32-S3-RLCD-4.2 board definition.
  *
  * Pin numbers come from the Waveshare schematic and the Zephyr board port,
- * which agree. See docs/hardware/esp32-s3-rlcd-4.2.md.
+ * which agree. See docs/bms/hardware/esp32-s3-rlcd-4.2.md.
  */
 #ifndef BOARD_H
 #define BOARD_H

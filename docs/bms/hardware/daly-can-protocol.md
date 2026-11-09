@@ -21,7 +21,7 @@ identifier layout. Two places differ, and both are called out in the tables:
 
 Neither disagreement is a rounding error. Pick the wrong frame base and the
 decisive frame of every burst is discarded, so the set never completes and
-**no cell data is ever published at all**. `core/daly_proto.c` therefore does
+**no cell data is ever published at all**. `apps/bms/core/daly_proto.c` therefore does
 not choose: it works the base out from the traffic. See [the frame numbering
 section](#frame-numbering-0-based-or-1-based) below.
 
@@ -54,7 +54,7 @@ them - see the note under that command.
 
 Everything here still wants checking against real hardware. The raw frame logger
 (`CONFIG_BMS_RAW_LOGGER`, and `--raw` on the host simulator) exists for that, and
-[bring-up-usb-can.md](bring-up-usb-can.md) says what to compare against what.
+[bring-up-usb-can.md](../../common/hardware/bring-up-usb-can.md) says what to compare against what.
 
 ### Observed on real hardware
 
@@ -151,7 +151,7 @@ so above the bias is *discharge*, and ships an `INVERT_CURRENT_MEASUREMENT`
 switch besides. maland16's daly-bms-uart reads above the bias as charge, which
 is this project's default.
 
-So it is a setting, `DALY_CURRENT_SIGN` in `core/daly_proto.h`, settled at
+So it is a setting, `DALY_CURRENT_SIGN` in `apps/bms/core/daly_proto.h`, settled at
 bring-up: under load the current must read negative. If it reads positive,
 enable `CONFIG_BMS_INVERT_CURRENT` on the device (or build the host with
 `-DBMS_INVERT_CURRENT=ON`). Whatever the wire does, the model's convention is
@@ -205,7 +205,7 @@ charging-below-freezing alarm. Only the pack page's signed amps and watts do.
 Poll this once at startup: it tells you how many cells and sensors to expect, and
 therefore how many `0x95` / `0x96` frames will arrive.
 
-Bytes 5-6 are the disputed field. `core/daly_proto.c` reads them as a u16 cycle
+Bytes 5-6 are the disputed field. `apps/bms/core/daly_proto.c` reads them as a u16 cycle
 count but sets `cycles_valid` only if there was something there, so a pack that
 really does reserve them shows no cycle count rather than a plausible zero.
 **The pack detail page is the readout for this**: a `CAPACITY` field reading
@@ -253,7 +253,7 @@ firmware in service is widely reported to behave that way. Nothing inside a fram
 says which you are talking to, and getting it wrong publishes nothing at all
 rather than publishing something wrong.
 
-So `core/daly_proto.c` learns it, per pack and per command, from the only two
+So `apps/bms/core/daly_proto.c` learns it, per pack and per command, from the only two
 observations that can come from one scheme and not the other:
 
 | Observation | Conclusion |
@@ -305,7 +305,7 @@ trip.
 dbus-serialbattery groups the bytes the same way and agrees bit for bit where
 it decodes them (byte 1 in full), which is the independent check on the table.
 
-`core/daly_proto.c` names every bit in plain language (`daly_fault_name()`),
+`apps/bms/core/daly_proto.c` names every bit in plain language (`daly_fault_name()`),
 leaves the reserved ones unnamed, and picks the one worth a line: the first
 level-2 or hardware fault, else the first level-1 flag. A level-1 flag shows as
 a warning, anything else as an alarm - including a reserved bit that turns up

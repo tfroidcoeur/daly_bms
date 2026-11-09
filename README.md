@@ -6,7 +6,7 @@ and per-cell health on a small LCD.
 
 The protocol, model and UI are portable C99 and LVGL 9, so any board running
 FreeRTOS (or similar) with an LCD and a CAN controller can host it; see
-[docs/porting.md](docs/porting.md). A host simulator runs the same code on
+[docs/bms/porting.md](docs/bms/porting.md). A host simulator runs the same code on
 Linux against SocketCAN.
 
 *Written with [Claude](https://claude.ai), Anthropic's AI assistant.*
@@ -20,8 +20,8 @@ throughout the docs: three **24S LiFePO4 packs, each with a Daly smart BMS**
 LCD) in a 3D-printed PLA enclosure, with one push button on the front. It talks to the packs through an **SN65HVD230** transceiver on the
 S3's built-in TWAI controller, at 250 kbit/s. On the bench, an
 **IXXAT USB-to-CAN V2** connects the laptop to the same bus. Specs, GPIO map and
-wiring are in [`docs/hardware/`](docs/hardware/); the short version is in
-[wiring.md](docs/hardware/wiring.md#in-short).
+wiring are in [`docs/bms/hardware/`](docs/bms/hardware/); the short version is in
+[wiring.md](docs/bms/hardware/wiring.md#in-short).
 
 ## What it shows
 
@@ -31,7 +31,7 @@ wiring are in [`docs/hardware/`](docs/hardware/); the short version is in
 | **Pack 1-3** | One BMS: SoC, V/A/W, cell min/max and spread, temperatures, MOSFETs, cycles, state             |
 | **Cells**    | All 24 cells as bars on the 2.50-3.65 V range, min/max arrowed                                 |
 
-![Overview, pack detail and cell pages](docs/img/ui-pages.png)
+![Overview, pack detail and cell pages](docs/bms/img/ui-pages.png)
 
 *Simulator output at the panel's resolution and 1 bpp: the overview, the same
 with two alarms, and the cells of a drifted pack.*
@@ -64,7 +64,7 @@ Daly protocol itself runs at 250 kbit/s on stock firmware: the manual
 says so, the Smart BMS app's CAN setup only offers inverter protocols (no
 bitrate), and Daly confirmed that 500 kbit/s needs a custom firmware they sell
 separately.
-Wiring in [docs/hardware/wiring.md](docs/hardware/wiring.md#second-bus-for-the-victron-frames).
+Wiring in [docs/bms/hardware/wiring.md](docs/bms/hardware/wiring.md#second-bus-for-the-victron-frames).
 
 | Frame   | Field                                | Combined as                       |
 |---------|--------------------------------------|-----------------------------------|
@@ -91,8 +91,8 @@ default), and the website page updates itself; the screen stays on for as
 long as a pack reports charging or discharging. A small signal-bar icon in
 the top right corner shows the Wi-Fi: filled bars when connected, hollow ones
 when out of range (normal at the winch), none when no Wi-Fi is set up. Details:
-[docs/remote-protocol.md](docs/remote-protocol.md); first flash:
-[docs/bring-up-remote.md](docs/bring-up-remote.md). Off with
+[docs/bms/remote-protocol.md](docs/bms/remote-protocol.md); first flash:
+[docs/bms/bring-up-remote.md](docs/bms/bring-up-remote.md). Off with
 `CONFIG_BMS_REMOTE=n`: polls forever, as before.
 
 ## Layout
@@ -110,17 +110,19 @@ docs/                 core design, porting guide, fonts, reference hardware
 
 ## Documentation
 
+Index of all docs, for both apps: [docs/README.md](docs/README.md).
+
 | Document | Contents |
 |---|---|
-| [core-design.md](docs/core-design.md) | How `core/` is built and why |
-| [porting.md](docs/porting.md) | What a port to other hardware supplies |
-| [fonts.md](docs/fonts.md) | The X11 misc-fixed bitmap fonts and how to regenerate them |
-| [hardware/](docs/hardware/) | The reference hardware: board, transceiver, wiring |
-| [daly-can-protocol.md](docs/hardware/daly-can-protocol.md) | Daly CAN frames, and what real packs were seen to send |
-| [bring-up-usb-can.md](docs/hardware/bring-up-usb-can.md) | First contact with the packs from a laptop |
-| [bring-up-board.md](docs/hardware/bring-up-board.md) | First flash of the board, buttons, CAN |
-| [remote-protocol.md](docs/remote-protocol.md) | Device ↔ website protocol, snapshot format, rules on both sides |
-| [bring-up-remote.md](docs/bring-up-remote.md) | First flash of remote reporting: console, checks, the CAN-wake unknown |
+| [core-design.md](docs/bms/core-design.md) | How `core/` is built and why |
+| [porting.md](docs/bms/porting.md) | What a port to other hardware supplies |
+| [fonts.md](docs/bms/fonts.md) | The X11 misc-fixed bitmap fonts and how to regenerate them |
+| [hardware/](docs/bms/hardware/) | The reference hardware: board, transceiver, wiring |
+| [daly-can-protocol.md](docs/bms/hardware/daly-can-protocol.md) | Daly CAN frames, and what real packs were seen to send |
+| [bring-up-usb-can.md](docs/common/hardware/bring-up-usb-can.md) | First contact with the packs from a laptop |
+| [bring-up-board.md](docs/bms/hardware/bring-up-board.md) | First flash of the board, buttons, CAN |
+| [remote-protocol.md](docs/bms/remote-protocol.md) | Device ↔ website protocol, snapshot format, rules on both sides |
+| [bring-up-remote.md](docs/bms/bring-up-remote.md) | First flash of remote reporting: console, checks, the CAN-wake unknown |
 
 ## Building and running on the laptop
 
@@ -192,7 +194,7 @@ SIM_SCRIPT="3000:n,1500:n,1500:N" SIM_SHOT_DIR=shots SIM_QUIT_MS=12000 \
 ```
 
 Saves a PPM just before each scripted key press and one at quit.
-`tools/make-screenshots.sh` regenerates the images in `docs/img/` this way.
+`tools/make-screenshots.sh` regenerates the images in `docs/bms/img/` this way.
 
 ### Real CAN hardware
 
@@ -219,12 +221,12 @@ The IXXAT USB-to-CAN V2 needs an out-of-tree driver:
 `sudo ./tools/setup-ixxat.sh`.
 When the bus looks dead, check `ip -details -statistics link show can0` for
 error counters. Both, and the full bench procedure, are in
-[bring-up-usb-can.md](docs/hardware/bring-up-usb-can.md).
+[bring-up-usb-can.md](docs/common/hardware/bring-up-usb-can.md).
 
 ## Building for the reference board
 
 This section is specific to the ESP32-S3-RLCD-4.2; for other hardware see
-[docs/porting.md](docs/porting.md). It needs ESP-IDF **5.5** (built and
+[docs/bms/porting.md](docs/bms/porting.md). It needs ESP-IDF **5.5** (built and
 tested on 5.5.5): 6.x replaced the `driver/twai.h` API this uses.
 
 ```bash
@@ -257,7 +259,7 @@ One USB-C cable carries flashing and the console (USB serial/JTAG), as
 | Flash succeeds, board does not run | `idf.py -C apps/bms/port/esp32 erase-flash`, then flash again (this also wipes the Wi-Fi and token) |
 | Wrong port picked                  | add `-p /dev/ttyACM0`                                                                   |
 
-[bring-up-board.md](docs/hardware/bring-up-board.md) walks through the first
+[bring-up-board.md](docs/bms/hardware/bring-up-board.md) walks through the first
 flash. Flashing keeps the NVS partition, so the Wi-Fi, token and server
 settings survive it; only `erase-flash` clears them.
 
@@ -319,7 +321,7 @@ bms> checkin         log: check-in ok, none, next in 900 s
 
 If the Wi-Fi fails, the log names the reason (`reason 201, network not
 found`, `refused: wrong password?`, ...). The full bench checklist is
-[bring-up-remote.md](docs/bring-up-remote.md).
+[bring-up-remote.md](docs/bms/bring-up-remote.md).
 
 ### Display driver
 
@@ -334,4 +336,4 @@ renders RGB565 and both ports reduce it to one bit with the same
 
 Two FreeRTOS tasks: `app_main` on core 0 polls CAN and handles input, and LVGL
 renders on core 1 at higher priority, behind a recursive lock. The rules are
-in [docs/porting.md](docs/porting.md#5-tasks-and-a-lock-on-an-rtos).
+in [docs/bms/porting.md](docs/bms/porting.md#5-tasks-and-a-lock-on-an-rtos).

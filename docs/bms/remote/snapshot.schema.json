@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://www.avia-dpc.be/schemas/avia-bms/snapshot-1.json",
   "title": "Daly BMS bank snapshot, schema 1",
-  "description": "See docs/remote-protocol.md. Integers only; null = not reported yet.",
+  "description": "See docs/bms/remote-protocol.md. Integers only; null = not reported yet.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "req", "fw", "uptime_s", "bank", "packs", "warnings"],

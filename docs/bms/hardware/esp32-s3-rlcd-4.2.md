@@ -142,7 +142,7 @@ pixel to one bit in `flush_cb`, using the same `ui_px_is_paper()` the host
 simulator uses, so the two quantise identically.
 
 Two components that look like they would fit are deliberately **not** used; see
-`port/esp32/main/idf_component.yml` for the full reasoning:
+`apps/bms/port/esp32/main/idf_component.yml` for the full reasoning:
 
 | Component | Why not |
 |---|---|
@@ -173,7 +173,7 @@ placement inside the controller's larger addressable area - what the Zephyr
 devicetree calls `start-column`.
 
 This is why no generic `esp_lcd` panel driver can drive it, and why
-`port/esp32/main/st7305.c` exists. Waveshare's own example builds two 360 kB
+`apps/bms/port/esp32/main/st7305.c` exists. Waveshare's own example builds two 360 kB
 lookup tables for the mapping; the formulas above are four shifts, so we compute
 it inline instead.
 

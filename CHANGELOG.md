@@ -49,7 +49,7 @@ HTTPS check-in, deep sleep and touch wake.
 - Reports the bank to the club website (`avia-bms` plugin on avia-dpc.be):
   the board checks in over HTTPS, and uploads a JSON snapshot when the site
   asks - a manual refresh or the automatic schedule. Protocol:
-  [docs/remote-protocol.md](docs/remote-protocol.md).
+  [docs/bms/remote-protocol.md](docs/bms/remote-protocol.md).
 - The bus is quiet unless someone needs data, so the Daly packs can reach
   their own sleep: the screen shows "Zzz" and the board deep-sleeps between
   check-ins. A touch or a dashboard request to the virtual BMS wakes it and
@@ -70,7 +70,7 @@ HTTPS check-in, deep sleep and touch wake.
   `daly_sim.py --scenario sleepy` has packs that fall asleep (`idle`: a bank
   at rest), and
   `tools/e2e/run.sh` tests the whole loop against a real WordPress.
-- Bench checklist: [docs/bring-up-remote.md](docs/bring-up-remote.md).
+- Bench checklist: [docs/bms/bring-up-remote.md](docs/bms/bring-up-remote.md).
 
 ### Fixed during bring-up
 

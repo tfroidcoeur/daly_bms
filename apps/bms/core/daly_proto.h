@@ -4,7 +4,7 @@
  * Pure functions over plain buffers. No I/O, no allocation, no platform headers,
  * so this compiles and unit-tests on the host exactly as it runs on the ESP32.
  *
- * See docs/hardware/daly-can-protocol.md, which now carries Daly's own "CAN
+ * See docs/bms/hardware/daly-can-protocol.md, which now carries Daly's own "CAN
  * Communications Protocol V1.0" alongside the community reverse-engineering
  * this was built from. The two agree on everything except the 0x95/0x96 frame
  * numbering and bytes 5-7 of 0x94; both disagreements are handled here rather

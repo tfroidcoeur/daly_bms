@@ -36,7 +36,7 @@ static int g_checks;
 
 static void test_identifiers(void)
 {
-    /* The worked example from docs/hardware/daly-can-protocol.md. */
+    /* The worked example from docs/bms/hardware/daly-can-protocol.md. */
     CHECK_EQ(daly_request_id(DALY_CMD_SOC, 0x01), 0x18900140u);
     CHECK_EQ(daly_request_id(DALY_CMD_SOC, 0x02), 0x18900240u);
     CHECK_EQ(daly_request_id(DALY_CMD_SOC, 0x03), 0x18900340u);

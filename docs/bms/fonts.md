@@ -7,12 +7,12 @@ one: every stem is a whole pixel, so no edge depends on a threshold.
 
 ## The ladder
 
-`UI_FONT_S`/`M`/`L`/`XL`/`XXL` in `ui/fonts/fonts.h`: 6x13, 7x14, 9x15, 10x20,
+`UI_FONT_S`/`M`/`L`/`XL`/`XXL` in `apps/bms/ui/fonts/fonts.h`: 6x13, 7x14, 9x15, 10x20,
 and 6x13 bold doubled for the `NO DATA` alert. Everything below XL has a real
 bold cut, which carries warning emphasis.
 
 Because the fonts are monospaced, whether a string fits its column is
-arithmetic. `ui/page_pack.c` states each column's character budget and checks
+arithmetic. `apps/bms/ui/page_pack.c` states each column's character budget and checks
 the widest possible value against it with `UI_STATIC_ASSERT`, so a reworded
 string fails the build instead of overlapping its neighbour.
 

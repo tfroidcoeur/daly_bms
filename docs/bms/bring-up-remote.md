@@ -2,7 +2,7 @@
 
 Checks for the first flash of the remote-reporting firmware (2.0.0) on the
 real board, in order. Everything here has already run on the laptop
-(`tools/e2e/run.sh`: the same `core/` against a real WordPress and simulated
+(`tools/e2e/run.sh`: the same `apps/bms/core/` against a real WordPress and simulated
 packs that fall asleep). What is left is what only the hardware can show.
 
 Work on the bench, or through a USB isolator: with USB-C to a laptop, the
@@ -19,7 +19,7 @@ laptop's ground is tied to pack negative (see
 
    | Marking | Value | What it is |
    |---|---|---|
-   | `121` | 120 Ω | CAN termination, CANH-CANL. **Leave it** (termination rules: [hardware/sn65hvd230.md](hardware/sn65hvd230.md)). |
+   | `121` | 120 Ω | CAN termination, CANH-CANL. **Leave it** (termination rules: [hardware/sn65hvd230.md](../common/hardware/sn65hvd230.md)). |
    | `01C` | 10 kΩ (EIA-96) | Rs (pin 8) to GND: slope-control mode. **This one is reworked.** |
 
    **Find its GND end.** Board unpowered, meter on continuity: the end of
@@ -64,7 +64,7 @@ laptop's ground is tied to pack negative (see
 ## 1. Flash and configure
 
 ```bash
-cd port/esp32
+cd apps/bms/port/esp32
 idf.py menuconfig    # Daly BMS monitor → Remote reporting: check CAN Rs GPIO
 idf.py flash monitor
 ```

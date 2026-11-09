@@ -10,7 +10,7 @@
  *   normal     - poll and display.
  *   logger     - dump every transmitted and received frame over USB serial and
  *                draw nothing. Use this FIRST on real hardware to validate the
- *                field layouts in docs/hardware/daly-can-protocol.md before
+ *                field layouts in docs/bms/hardware/daly-can-protocol.md before
  *                trusting the display.
  *   loop test  - bit-bang the transceiver with TWAI switched off, to find out
  *                why the bus is silent. See can_loop_test() below.

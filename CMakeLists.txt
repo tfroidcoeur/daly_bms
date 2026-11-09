@@ -62,7 +62,7 @@ add_test(NAME core_other_sign COMMAND test_core_other_sign)
 add_executable(test_snapshot apps/bms/tests/test_snapshot.c)
 target_link_libraries(test_snapshot PRIVATE bms_core)
 target_compile_definitions(test_snapshot PRIVATE
-    FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/remote/fixtures")
+    FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/bms/remote/fixtures")
 add_test(NAME snapshot COMMAND test_snapshot)
 
 add_executable(test_remote apps/bms/tests/test_remote.c)

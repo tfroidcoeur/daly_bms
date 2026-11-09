@@ -8,10 +8,10 @@ notes here show what to look up for yours.
 | Document | Contents |
 |---|---|
 | [esp32-s3-rlcd-4.2.md](esp32-s3-rlcd-4.2.md) | The compute + display board: full spec and GPIO map |
-| [sn65hvd230.md](sn65hvd230.md) | CAN transceiver: pinout, modes, termination rules |
+| [sn65hvd230.md](../../common/hardware/sn65hvd230.md) | CAN transceiver: pinout, modes, termination rules |
 | [daly-can-protocol.md](daly-can-protocol.md) | Daly CAN frame format and command table |
 | [wiring.md](wiring.md) | How the CAN bus is wired and brought up |
-| [bring-up-usb-can.md](bring-up-usb-can.md) | First contact from the laptop: USB-CAN adapter straight onto the packs, no ESP32 |
+| [bring-up-usb-can.md](../../common/hardware/bring-up-usb-can.md) | First contact from the laptop: USB-CAN adapter straight onto the packs, no ESP32 |
 | [bring-up-board.md](bring-up-board.md) | First flash of the real board, and how to read a panel that does not light up |
 
 ## Parts

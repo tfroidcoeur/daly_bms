@@ -1,5 +1,5 @@
 /*
- * Snapshot encoder tests. The golden files in docs/remote/fixtures/ are the
+ * Snapshot encoder tests. The golden files in docs/bms/remote/fixtures/ are the
  * contract with the website plugin, so they are compared byte for byte; the
  * property checks below assert facts from the protocol directly, so a wrong
  * encoder cannot simply reproduce its own answers and pass.
@@ -24,7 +24,7 @@ static const snapshot_meta_t g_meta = { "3f9a0c27d1e84b56", "1.1.0", 41 };
 static char g_out[SNAPSHOT_JSON_MAX];
 static char g_file[SNAPSHOT_JSON_MAX + 1];
 
-/* ---- fixture models, from docs/remote/fixtures/README.md ----------------- */
+/* ---- fixture models, from docs/bms/remote/fixtures/README.md ----------------- */
 
 typedef void (*model_builder_t)(system_model_t *m);
 

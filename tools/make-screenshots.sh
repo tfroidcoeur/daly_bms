@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Render every screen, in every state worth looking at, into docs/img/.
+# Render every screen, in every state worth looking at, into docs/bms/img/.
 #
 #   ./tools/make-screenshots.sh
 #
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-OUT=docs/img
+OUT=docs/bms/img
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

@@ -1,7 +1,7 @@
 # Board bring-up: first flash of the ESP32-S3-RLCD-4.2
 
 The build steps live in the
-[README](../../README.md#building-for-the-reference-board). This is what to do
+[README](../../../README.md#building-for-the-reference-board). This is what to do
 *after* the first `idf.py flash` - specifically, how to work out what is wrong
 when the panel does not light up. The decoder, model, poller and UI are covered
 by the host tests and the simulator, so on a new board the display driver and
@@ -48,7 +48,7 @@ that wedges the USB stack.
 ## 3. Flash and read the boot log
 
 ```bash
-idf.py -C port/esp32 flash monitor
+idf.py -C apps/bms/port/esp32 flash monitor
 ```
 
 Read the log before looking at the screen. These four lines are the checkpoints,
@@ -63,13 +63,13 @@ I (xxx) twai:   up at 250 kbit/s on TX=1 RX=2
 
 | Stops at | Meaning |
 |---|---|
-| nothing at all | Not running. Check download mode, then `idf.py -C port/esp32 erase-flash` and reflash |
+| nothing at all | Not running. Check download mode, then `idf.py -C apps/bms/port/esp32 erase-flash` and reflash |
 | `panel init failed` | SPI or the init sequence - see step 4 |
 | `no memory for the LVGL framebuffer` | PSRAM not detected. Confirm `CONFIG_SPIRAM_MODE_OCT=y` survived; this is an N16R8 module |
 | `LVGL task did not start` | Out of internal RAM - unexpected, report it |
 
 `Guru Meditation` at any point is a real bug, not a wiring problem. Keep the
-backtrace: `idf.py -C port/esp32 monitor` decodes it to source lines
+backtrace: `idf.py -C apps/bms/port/esp32 monitor` decodes it to source lines
 automatically.
 
 ## 4. What the screen is doing
@@ -80,7 +80,7 @@ This is the part with no prior evidence. Match the symptom:
 |---|---|---|
 | Completely blank, log clean | Panel never left sleep, or no VCOM | The init sequence ran but produced nothing - scope CS/CLK/MOSI if you can, or suspect `0x11` SLPOUT timing |
 | All black, or all noise | `CMD_COLMOD`/`CMD_DUTY` wrong for this panel revision | Compare `run_init_sequence()` against Waveshare's `display_bsp.cpp` again - it matched byte for byte, but the panel revision may not |
-| Recognisable image, upside down | Rotation guess was wrong | Flip `BOARD_ROTATE_CW` to `0` in `port/esp32/main/board.c:40` |
+| Recognisable image, upside down | Rotation guess was wrong | Flip `BOARD_ROTATE_CW` to `0` in `apps/bms/port/esp32/main/board.c:40` |
 | Recognisable image, mirrored | `MADCTL` (`0x36`, currently `0x48`) | Try `0x08` or `0xC8` |
 | Image shifted sideways by a few pixels | Column window offset | `WIN_COL_START` in `st7305.c` is `0x12`; each step is 12 pixels |
 | Scrambled into diagonal bands | Block packing | `st7305_byte_index()` / `st7305_bit_mask()` in `st7305.h` - but these match both Waveshare and Zephyr |
@@ -138,10 +138,10 @@ first transceiver died during bring-up.
 Termination and the rest of the bus: [wiring.md](wiring.md). The bus-off spam
 from step 5 should stop the moment something ACKs.
 
-Then follow [bring-up-usb-can.md](bring-up-usb-can.md) from step 4 - the
+Then follow [bring-up-usb-can.md](../../common/hardware/bring-up-usb-can.md) from step 4 - the
 protocol validation is identical, and if you have already done it on the laptop
 the decode table is already correct. Build with the raw logger
-(`idf.py -C port/esp32 menuconfig` -> Daly BMS monitor -> raw CAN frame logger)
+(`idf.py -C apps/bms/port/esp32 menuconfig` -> Daly BMS monitor -> raw CAN frame logger)
 if you want the same frame dump on the device.
 
 ## 8. When the panel works

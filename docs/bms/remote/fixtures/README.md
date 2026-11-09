@@ -1,12 +1,12 @@
 # Golden snapshots
 
 Each `*.json` here is the exact output of `snapshot_json_encode()` (one line,
-no trailing newline) for the model described below. `tests/test_snapshot.c`
+no trailing newline) for the model described below. `apps/bms/tests/test_snapshot.c`
 builds these models and compares byte for byte; the `avia-bms` plugin's PHP
 tests feed the same files to its validator, which must accept every one.
 
 They are a golden master: produced by the encoder once
-(`./build/test_snapshot --write-fixtures docs/remote/fixtures`), then checked by
+(`./build/test_snapshot --write-fixtures docs/bms/remote/fixtures`), then checked by
 hand against [`../../remote-protocol.md`](../../remote-protocol.md) and against
 [`../snapshot.schema.json`](../snapshot.schema.json) before being committed. A
 change to any of them is a protocol change and needs the plugin's copy updated

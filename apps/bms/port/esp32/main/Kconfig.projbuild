@@ -19,7 +19,7 @@ config BMS_RAW_LOGGER
 
       Use this on first contact with real hardware: Daly's own protocol
       document and the firmware in service disagree in places (see
-      docs/hardware/daly-can-protocol.md), so the field layouts must be checked
+      docs/bms/hardware/daly-can-protocol.md), so the field layouts must be checked
       against an actual BMS, cross-referenced with Daly's own app, before the
       GUI is trusted.
 
@@ -64,7 +64,7 @@ config BMS_VICTRON_SEPARATE_BUS
       milliseconds. The packs never see the frames; the controller never sees
       the Daly traffic.
 
-      See docs/hardware/wiring.md for the second transceiver: a 10k pull-up
+      See docs/bms/hardware/wiring.md for the second transceiver: a 10k pull-up
       on its D, its Rs on the same line as the first one, and never GPIO43,
       where the ROM prints its boot log.
 
@@ -135,7 +135,7 @@ config BMS_REMOTE
       Check in with the avia-bms plugin, upload a snapshot when it asks, and
       keep the CAN bus quiet (deep sleep, "Zzz" on the screen) while nobody
       needs data, so the Daly packs can reach their own sleep. See
-      docs/remote-protocol.md. Off: the old behaviour, polling forever.
+      docs/bms/remote-protocol.md. Off: the old behaviour, polling forever.
 
 config BMS_SERVER_URL
     string "API base URL"
@@ -187,6 +187,6 @@ config BMS_CAN_RS_GPIO
       18 is the onboard KEY line (P1 pin 15); with this set to 18 the KEY
       button is no longer read. Set -1 until the wire is fitted: the
       breakout's Rs-to-GND resistor lifted at its GND end and wired to
-      GPIO18 (docs/bring-up-remote.md, step 0).
+      GPIO18 (docs/bms/bring-up-remote.md, step 0).
 
 endmenu

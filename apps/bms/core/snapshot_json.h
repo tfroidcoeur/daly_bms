@@ -1,9 +1,9 @@
 /*
  * The bank as one JSON snapshot, for the club website.
  *
- * The format is the contract in docs/remote-protocol.md: compact, keys in a
+ * The format is the contract in docs/bms/remote-protocol.md: compact, keys in a
  * fixed order, integers only, null for "not reported yet". Golden outputs live
- * in docs/remote/fixtures/ and the tests compare against them byte for byte.
+ * in docs/bms/remote/fixtures/ and the tests compare against them byte for byte.
  *
  * Writes into the caller's buffer, never allocates, never reads past what the
  * model says is valid. Every string it emits is reduced to the protocol's

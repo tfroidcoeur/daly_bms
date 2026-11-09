@@ -1,29 +1,29 @@
-# How `core/` is built
+# How `apps/bms/core/` is built
 
-`core/` is the part of this project that decides what the numbers mean. It has
+`apps/bms/core/` is the part of this project that decides what the numbers mean. It has
 no screen, no CAN driver and no operating system. Everything on top of it — the
 LVGL pages, the ESP-IDF app, the SDL simulator — is a consumer.
 
 This document is the reasoning behind that shape. The file-header comments in
-`core/` say what each module does; this says why the four of them are arranged
+`apps/bms/core/` say what each module does; this says why the four of them are arranged
 the way they are. (A fifth, `virtual_bms`, came later - see the end.)
 
 ## Why it has no dependencies
 
 Plain C99. No LVGL, no ESP-IDF, no `printf`, no allocation after init, no
 threads, no blocking calls, no global mutable state. The same translation units
-compile into every port unchanged - `port/sim` and the reference `port/esp32`
+compile into every port unchanged - `apps/bms/port/sim` and the reference `apps/bms/port/esp32`
 today. [porting.md](porting.md) lists what a new port supplies.
 
 That is not purity for its own sake. The protocol decoding and the poll policy
 are the parts of this project most likely to be wrong and least likely to
 announce it — a misread scaling factor shows a plausible number, not an error.
 They are worth testing hard, and they are testable only while they are free of
-the platform. `tests/` drives the whole stack with a fake clock and synthetic
+the platform. `apps/bms/tests/` drives the whole stack with a fake clock and synthetic
 frames, no hardware and no display.
 
 The rule that keeps this true:
-**if a change to `core/` needs a platform header, the change belongs somewhere else.**
+**if a change to `apps/bms/core/` needs a platform header, the change belongs somewhere else.**
 
 ## The four modules
 
@@ -43,13 +43,13 @@ The rule that keeps this true:
 scheduling. `poller` is the only module that knows all three packs exist at
 once. `warnings` reads a finished model and never writes to it.
 
-`warnings` sits in `core/` rather than in `ui/` for the same reason the decoder
+`warnings` sits in `apps/bms/core/` rather than in `apps/bms/ui/` for the same reason the decoder
 does: deciding that a 180 mV cell spread is worth shouting about is a judgement
 that deserves a test, and it cannot have one if it is entangled with a label.
 
 ## Fixed-point everywhere
 
-There are no floats in `core/`. Every value is an integer in a named unit, and
+There are no floats in `apps/bms/core/`. Every value is an integer in a named unit, and
 the unit is part of the field name:
 
 | Suffix | Unit |
@@ -67,7 +67,7 @@ firmware will show, not merely a good indication. Rounding happens once, at the
 formatting boundary, in `ui_fmt_*()`.
 
 Where a product could overflow, it is widened for one step and narrowed
-immediately — see `bms_pack_watts()` in `core/bms_model.c:45`, which computes
+immediately — see `bms_pack_watts()` in `apps/bms/core/bms_model.c:45`, which computes
 microwatts in `int64_t` and scales down before returning.
 
 ## The poller is driven, not running
@@ -113,11 +113,11 @@ A full round is nine commands times three packs at 40 ms, so about 1.08 s.
 
 ### Wrap safety
 
-Both clocks in `core/` are `uint32_t` milliseconds, which wraps every 49.7 days.
+Both clocks in `apps/bms/core/` are `uint32_t` milliseconds, which wraps every 49.7 days.
 Two comparisons have to survive that:
 
 ```c
-} else if ((int32_t)(now_ms - p->next_tx_ms) < 0) {   /* core/poller.c:76 */
+} else if ((int32_t)(now_ms - p->next_tx_ms) < 0) {   /* apps/bms/core/poller.c:76 */
 if ((uint32_t)(now_ms - p->last_seen_ms) > timeout_ms) {  /* bms_model.c:31 */
 ```
 
@@ -168,7 +168,7 @@ temp_c[] = 25 25 25 25 25 25 25 0 0 0 0 0 0 0 0 0
 Nine sensors that never reported would publish as 0 C - a plausible reading, not
 a visibly absent one - and the partial cell set would be wiped on the way past.
 It takes a dropped frame to trigger, so it does not appear on the bench and does
-appear on a noisy bus. `tests/test_core.c` covers both directions and the fully
+appear on a noisy bus. `apps/bms/tests/test_core.c` covers both directions and the fully
 interleaved case.
 
 For the same reason `bms_model_age()` clears both bitmaps when a pack drops
@@ -187,7 +187,7 @@ zero-based pack and the first frame of every burst is out of range and discarded
 so the bitmap never completes and **no cell data is ever published at all**.
 Assume 0 and the same happens at the far end of the burst.
 
-So `frame_position()` in `core/daly_proto.c` decides nothing and learns instead,
+So `frame_position()` in `apps/bms/core/daly_proto.c` decides nothing and learns instead,
 per pack and per command, from the two observations that only one scheme can
 produce:
 
@@ -213,7 +213,7 @@ cannot publish data into the wrong slots.
 
 `poller_on_frame()` credits a pack as online for any well-formed response
 addressed to us, *before* attempting to decode the payload
-(`core/poller.c:132`):
+(`apps/bms/core/poller.c:132`):
 
 ```c
 pack->online       = true;
@@ -246,7 +246,7 @@ never answers 0x90 it is permanent.
 
 ## Where the judgement calls live
 
-Every threshold is a `#define` at the top of `core/warnings.h:18`, with a
+Every threshold is a `#define` at the top of `apps/bms/core/warnings.h:18`, with a
 comment saying what it assumes. The defaults are for a 24S LiFePO4 bank, 60.0 V
 empty to 87.6 V full. None of them is a law; they are collected in one place so
 that changing chemistry or series count is a single edit rather than a search.
@@ -303,11 +303,11 @@ With no pack online it falls silent and the controller times the battery out.
 
 ## What is not verified
 
-`docs/hardware/daly-can-protocol.md` now sets
+`docs/bms/hardware/daly-can-protocol.md` now sets
 **Daly's own "CAN Communications Protocol V1.0"** against the community
 reverse-engineering this module was built from. They agree byte for byte on
 `0x90`, `0x91`, `0x92`, `0x93` and `0x97`, which is good evidence and not the
-same as having seen it work. This section says it again because `core/` is where
+same as having seen it work. This section says it again because `apps/bms/core/` is where
 a wrong offset turns into a confident number on a screen.
 
 Where the two sources disagree, the code refuses to choose:
@@ -333,7 +333,7 @@ On a new BMS or firmware version, start with the raw frame logger
 Daly's own app, one pack at a time, before trusting the panel.
 
 The two scalings most likely to be wrong, because both are biased rather than
-plain, are in `core/daly_proto.h:117`:
+plain, are in `apps/bms/core/daly_proto.h:117`:
 
 ```c
 current_ma = (raw - 30000) * 100 * DALY_CURRENT_SIGN  /* 0.1 A, 30000 offset */
