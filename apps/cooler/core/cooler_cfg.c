@@ -47,7 +47,7 @@ static long long get(const cooler_cfg_t *c, const key_t_ *k)
     }
 }
 
-static void put(cooler_cfg_t *c, const key_t_ *k, long long val)
+static void store(cooler_cfg_t *c, const key_t_ *k, long long val)
 {
     unsigned char *p = (unsigned char *)c + k->offset;
     switch (k->type) {
@@ -196,7 +196,7 @@ static bool parse_num(const char *s, long long *out)
     return true;
 }
 
-bool cooler_cfg_set(cooler_cfg_t *cfg, const char *key, const char *value,
+bool cooler_cfg_put(cooler_cfg_t *cfg, const char *key, const char *value,
                     const char **err)
 {
     const char *msg = NULL;
@@ -215,9 +215,22 @@ bool cooler_cfg_set(cooler_cfg_t *cfg, const char *key, const char *value,
         msg = "value out of range";
     }
 
-    if (!msg) {
-        cooler_cfg_t copy = *cfg;
-        put(&copy, k, v);
+    if (msg) {
+        if (err) {
+            *err = msg;
+        }
+        return false;
+    }
+    store(cfg, k, v);
+    return true;
+}
+
+bool cooler_cfg_set(cooler_cfg_t *cfg, const char *key, const char *value,
+                    const char **err)
+{
+    cooler_cfg_t copy = *cfg;
+    const char *msg = NULL;
+    if (cooler_cfg_put(&copy, key, value, &msg)) {
         msg = cooler_cfg_validate(&copy);
         if (!msg) {
             *cfg = copy;

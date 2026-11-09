@@ -108,6 +108,7 @@ add_library(cooler_core STATIC
     apps/cooler/core/canrate_probe.c
     apps/cooler/core/alarm_state.c
     apps/cooler/core/cooler_cmd.c
+    apps/cooler/core/cooler_cfg_text.c
 )
 target_include_directories(cooler_core PUBLIC apps/cooler/core lib/can lib/console)
 target_link_libraries(cooler_core PUBLIC lier_common)
@@ -124,6 +125,21 @@ add_executable(test_cooler
 target_link_libraries(test_cooler PRIVATE cooler_core)
 target_include_directories(test_cooler PRIVATE lib/test)
 add_test(NAME cooler COMMAND test_cooler)
+
+add_executable(test_cooler_cfg_text apps/cooler/tests/test_cfg_text.c)
+target_link_libraries(test_cooler_cfg_text PRIVATE cooler_core)
+target_include_directories(test_cooler_cfg_text PRIVATE lib/test)
+add_test(NAME cooler_cfg_text COMMAND test_cooler_cfg_text)
+
+# The same parser with invalid built-in defaults: a stored fix must still apply.
+add_executable(test_cooler_cfg_text_baddefaults
+    apps/cooler/tests/test_cfg_text_baddefaults.c
+    apps/cooler/core/cooler_cfg.c
+    apps/cooler/core/cooler_cfg_text.c
+)
+target_compile_definitions(test_cooler_cfg_text_baddefaults PRIVATE COOLER_DEFAULT_PUMP_ON=100)
+target_include_directories(test_cooler_cfg_text_baddefaults PRIVATE apps/cooler/core lib/test)
+add_test(NAME cooler_cfg_text_baddefaults COMMAND test_cooler_cfg_text_baddefaults)
 
 # The same sources with deliberately invalid built-in defaults, for `cfg reset`.
 add_executable(test_cooler_baddefaults

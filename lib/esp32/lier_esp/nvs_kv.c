@@ -126,6 +126,11 @@ esp_err_t nvs_kv_commit(nvs_kv_t *kv)
     return kv->open ? nvs_commit(kv->h) : ESP_ERR_NVS_INVALID_HANDLE;
 }
 
+esp_err_t nvs_kv_erase_key(nvs_kv_t *kv, const char *key)
+{
+    return kv->open ? nvs_erase_key(kv->h, key) : ESP_ERR_NVS_INVALID_HANDLE;
+}
+
 esp_err_t nvs_kv_erase_all(nvs_kv_t *kv)
 {
     return kv->open ? nvs_erase_all(kv->h) : ESP_ERR_NVS_INVALID_HANDLE;

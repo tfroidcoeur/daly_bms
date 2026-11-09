@@ -57,6 +57,9 @@ esp_err_t nvs_kv_set_blob(nvs_kv_t *kv, const char *key, const void *v, size_t l
 
 esp_err_t nvs_kv_commit(nvs_kv_t *kv);
 
+/* One key; ESP_ERR_NVS_NOT_FOUND when it is not stored. Takes effect at nvs_kv_commit(). */
+esp_err_t nvs_kv_erase_key(nvs_kv_t *kv, const char *key);
+
 /* Every key in the namespace; takes effect at nvs_kv_commit(). */
 esp_err_t nvs_kv_erase_all(nvs_kv_t *kv);
 

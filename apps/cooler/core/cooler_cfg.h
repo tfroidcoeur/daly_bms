@@ -91,6 +91,14 @@ const char *cooler_cfg_validate(const cooler_cfg_t *c);
 bool cooler_cfg_set(cooler_cfg_t *cfg, const char *key, const char *value,
                     const char **err);
 
+/*
+ * Set one key from text with the per-key parse and range check only: no
+ * cross-field validation, so *cfg may end up inconsistent until the caller runs
+ * cooler_cfg_validate. On failure *err (if not NULL) says why and cfg is untouched.
+ */
+bool cooler_cfg_put(cooler_cfg_t *cfg, const char *key, const char *value,
+                    const char **err);
+
 /* Format one key's value into buf. False for an unknown key or a too small buffer. */
 bool cooler_cfg_format(const cooler_cfg_t *cfg, const char *key, char *buf, size_t n);
 

@@ -1,0 +1,150 @@
+menu "Cooler defaults"
+
+    comment "Built-in defaults; a stored configuration (cfg set) overrides them"
+
+    config COOLER_COOL_MAX
+        int "cool_max"
+        range -1000 1000
+        default 40
+        help
+          Cool band: at or below this motor temperature (C) the band is COOL.
+
+    config COOLER_HOT_MIN
+        int "hot_min"
+        range -1000 1000
+        default 70
+        help
+          Hot band starts at this motor temperature (C).
+
+    config COOLER_TOO_HOT_MIN
+        int "too_hot_min"
+        range -1000 1000
+        default 85
+        help
+          Too-hot band starts here (C); both outputs are forced on.
+
+    config COOLER_PUMP_ON
+        int "pump_on"
+        range -1000 1000
+        default 50
+        help
+          Pump switches on at this temperature (C); must be <= too_hot_min.
+
+    config COOLER_PUMP_OFF
+        int "pump_off"
+        range -1000 1000
+        default 42
+        help
+          Pump switches off at this temperature (C); must be below pump_on.
+
+    config COOLER_FAN_ON
+        int "fan_on"
+        range -1000 1000
+        default 65
+        help
+          Fan switches on at this temperature (C); must be <= too_hot_min.
+
+    config COOLER_FAN_OFF
+        int "fan_off"
+        range -1000 1000
+        default 55
+        help
+          Fan switches off at this temperature (C); must be below fan_on.
+
+    config COOLER_MIN_VALID
+        int "min_valid"
+        range -49 1000
+        default -40
+        help
+          Lowest plausible motor temperature (C); below it the sample is a fault.
+
+    config COOLER_MAX_VALID
+        int "max_valid"
+        range -1000 249
+        default 240
+        help
+          Highest plausible motor temperature (C); above it the sample is a fault.
+
+    config COOLER_GAUGE_MAX
+        int "gauge_max"
+        range 1 250
+        default 120
+        help
+          Full-scale temperature of the gauge (C); must be >= too_hot_min.
+
+    config COOLER_COB_ID
+        hex "cob_id"
+        range 0 0x7FF
+        default 0x281
+        help
+          COB-ID of the Sevcon TPDO2 frame (11-bit, 0..0x7FF).
+
+    config COOLER_TEMP_OFFSET
+        int "temp_offset"
+        range 0 6
+        default 0
+        help
+          Byte offset of the motor temperature in the TPDO (0..6).
+
+    config COOLER_HEATSINK_OFFSET
+        int "heatsink_offset"
+        range -1 7
+        default 2
+        help
+          Byte offset of the heatsink temperature in the TPDO; -1 = absent.
+
+    choice COOLER_CAN_BITRATE_CHOICE
+        prompt "can_bitrate"
+        default COOLER_CAN_BITRATE_250K
+        help
+          CAN bitrate in bit/s; auto tries 250k, 500k, 125k.
+
+        config COOLER_CAN_BITRATE_AUTO
+            bool "auto"
+        config COOLER_CAN_BITRATE_125K
+            bool "125 kbit/s"
+        config COOLER_CAN_BITRATE_250K
+            bool "250 kbit/s"
+        config COOLER_CAN_BITRATE_500K
+            bool "500 kbit/s"
+        config COOLER_CAN_BITRATE_1M
+            bool "1 Mbit/s"
+    endchoice
+
+    config COOLER_CAN_BITRATE
+        int
+        default 0 if COOLER_CAN_BITRATE_AUTO
+        default 125000 if COOLER_CAN_BITRATE_125K
+        default 250000 if COOLER_CAN_BITRATE_250K
+        default 500000 if COOLER_CAN_BITRATE_500K
+        default 1000000 if COOLER_CAN_BITRATE_1M
+
+    config COOLER_STALE_MS
+        int "stale_ms"
+        range 250 60000
+        default 2000
+        help
+          Milliseconds without a frame before the data counts as stale (250..60000).
+
+    config COOLER_OVERRIDE_MS
+        int "override_ms"
+        range 1000 86400000
+        default 600000
+        help
+          Milliseconds a manual pump/fan override lasts before returning to auto.
+
+    config COOLER_ACK_MS
+        int "ack_ms"
+        range 1000 3600000
+        default 60000
+        help
+          Milliseconds an acknowledged alarm stays silenced.
+
+    config COOLER_CLEAR_HOLDOFF_MS
+        int "clear_holdoff_ms"
+        range 0 60000
+        default 5000
+        help
+          Milliseconds the source must stay OK (and an alarm condition absent) before outputs and alarm return to normal.
+
+endmenu
