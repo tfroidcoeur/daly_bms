@@ -68,6 +68,18 @@ config BMS_VICTRON_SEPARATE_BUS
       on its D, its Rs on the same line as the first one, and never GPIO43,
       where the ROM prints its boot log.
 
+config BMS_VICTRON_DEMO
+    bool "Bench demo: send fixed Victron frames without packs"
+    default n
+    depends on BMS_VICTRON
+    help
+      For bringing up the Victron bus with no packs connected. Instead of the
+      normal firmware, the board feeds the virtual BMS three made-up packs
+      (52.40 V, SoC ramping 50..90 %, -12.5 A each, 23 C) and broadcasts
+      0x355/0x356 once a second, through the second transceiver if
+      BMS_VICTRON_SEPARATE_BUS is on. No display, no polling, no sleep; each
+      broadcast is logged over USB. Never ship it.
+
 config BMS_VICTRON_TX_GPIO
     int "Second bus TX GPIO (-> transceiver D)"
     default 44

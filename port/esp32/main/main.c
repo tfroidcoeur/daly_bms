@@ -289,12 +289,66 @@ static void can_loop_test(void)
 
 #endif /* CONFIG_BMS_CAN_LOOP_TEST */
 
+#ifdef CONFIG_BMS_VICTRON_DEMO
+/*
+ * Bench demo for the Victron bus: three made-up packs through the real
+ * virtual BMS, so an adapter on that bus sees genuine 0x355/0x356 frames with
+ * no packs connected. SoC ramps so the frames visibly change.
+ */
+static void victron_demo(void)
+{
+    ESP_LOGW(TAG, "VICTRON DEMO build - fixed values, not a real battery");
+    board_can_standby(false);
+    if (!twai_link_start()) {
+        ESP_LOGE(TAG, "CAN did not come up; check the transceiver wiring");
+    }
+    static system_model_t m;
+    bms_model_init(&m);
+    vbms_t v;
+    vbms_init(&v, true);
+    uint16_t soc = 500;
+    for (;;) {
+        const uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+        for (int i = 0; i < BMS_PACK_COUNT; i++) {
+            bms_pack_t *p = &m.pack[i];
+            p->online            = true;
+            p->last_seen_ms      = now;
+            p->soc_valid         = true;
+            p->pack_mv           = 52400;
+            p->pack_ma           = -12500;
+            p->soc_pct_x10       = soc;
+            p->temp_minmax_valid = true;
+            p->temp_min_c        = 21;
+            p->temp_max_c        = 23;
+        }
+        can_frame_out_t f[VBMS_MAX_FRAMES];
+        const uint8_t n = vbms_tick(&v, &m, now, f);
+        if (n) {
+            const bool ok = twai_link_send_victron(f, n);
+            for (uint8_t i = 0; i < n; i++) {
+                ESP_LOGI(TAG, "%s %03" PRIX32 " %02X %02X %02X %02X %02X %02X %02X %02X",
+                         ok ? "sent" : "FAIL", f[i].id, f[i].data[0], f[i].data[1],
+                         f[i].data[2], f[i].data[3], f[i].data[4], f[i].data[5],
+                         f[i].data[6], f[i].data[7]);
+            }
+            soc = soc >= 900 ? 500 : soc + 10;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+#endif /* CONFIG_BMS_VICTRON_DEMO */
+
 void app_main(void)
 {
     board_key_init();
 
 #ifdef CONFIG_BMS_CAN_LOOP_TEST
     can_loop_test();   /* never returns */
+    return;
+#endif
+
+#ifdef CONFIG_BMS_VICTRON_DEMO
+    victron_demo();   /* never returns */
     return;
 #endif
 
