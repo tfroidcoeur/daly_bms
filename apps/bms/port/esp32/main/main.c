@@ -3,7 +3,7 @@
  *
  * Polls three Daly BMS units over one shared CAN bus and draws them on the
  * 300 x 400 reflective panel. core/ and ui/ are the same sources the host
- * simulator builds; only this file, board.c and twai_link.c are device-specific.
+ * simulator builds; only this file, board.c and bms_can.c are device-specific.
  *
  * Three build modes, chosen under "Daly BMS monitor" in idf.py menuconfig:
  *
@@ -29,7 +29,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "poller.h"
-#include "twai_link.h"
+#include "bms_can.h"
 #include "ui.h"
 #include "virtual_bms.h"
 #include "run_remote.h"

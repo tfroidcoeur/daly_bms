@@ -49,7 +49,7 @@ while (link_recv(&id, data, &len)) {
 Size the receive queue for a 0x95 burst (8 frames for 24 cells, up to 16). The
 transmit queue needs room for a request and the virtual BMS's two frames.
 
-*Example:* `apps/bms/port/esp32/main/twai_link.c`. The S3 has a single TWAI controller,
+*Example:* `apps/bms/port/esp32/main/bms_can.c`, on `lib/esp32/lier_esp/twai_link.c`. The S3 has a single TWAI controller,
 so all three packs share one bus and are told apart by Daly address.
 
 The virtual BMS's frames can go to a different bus than the packs (Victron

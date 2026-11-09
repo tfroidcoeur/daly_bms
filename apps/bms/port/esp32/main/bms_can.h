@@ -1,10 +1,11 @@
 /*
- * CAN link on the ESP32-S3 TWAI controller.
+ * The BMS's CAN bus on the ESP32-S3: the Daly pack bus and the Victron bus,
+ * on top of lier_esp's generic TWAI link (lib/esp32/lier_esp/twai_link.h).
  *
  * Same surface as the host SocketCAN link, so core/ sees no difference.
  */
-#ifndef TWAI_LINK_H
-#define TWAI_LINK_H
+#ifndef BMS_CAN_H
+#define BMS_CAN_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -61,4 +62,4 @@ void twai_link_recover(void);
  */
 bool twai_link_send_victron(const can_frame_out_t *f, uint8_t n);
 
-#endif /* TWAI_LINK_H */
+#endif /* BMS_CAN_H */

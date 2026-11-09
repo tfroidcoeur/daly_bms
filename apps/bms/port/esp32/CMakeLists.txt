@@ -9,6 +9,7 @@
 # sources the host simulator builds.
 cmake_minimum_required(VERSION 3.16)
 
-set(EXTRA_COMPONENT_DIRS "")
+# lib/esp32/lier_esp: the TWAI link and NVS helpers shared with the cooler.
+set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../../../../lib/esp32")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(lier_bms_scherm)

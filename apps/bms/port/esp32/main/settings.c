@@ -3,22 +3,11 @@
 #include <string.h>
 
 #include "esp_log.h"
-#include "nvs.h"
-#include "nvs_flash.h"
+#include "nvs_kv.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "settings";
 #define NS "remote"
-
-static void load_str(nvs_handle_t h, const char *key, char *dst, size_t cap,
-                     const char *fallback)
-{
-    size_t len = cap;
-    if (h == 0 || nvs_get_str(h, key, dst, &len) != ESP_OK) {
-        strncpy(dst, fallback, cap - 1);
-        dst[cap - 1] = '\0';
-    }
-}
 
 static bool token_ok(const char *token)
 {
@@ -35,50 +24,42 @@ static bool token_ok(const char *token)
 
 static bool store(const char *key, const char *str, const uint32_t *u32)
 {
-    nvs_handle_t h;
-    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) {
+    nvs_kv_t kv;
+    if (nvs_kv_open(&kv, NS) != ESP_OK) {
         return false;
     }
-    esp_err_t err = str ? nvs_set_str(h, key, str) : nvs_set_u32(h, key, *u32);
+    esp_err_t err = str ? nvs_kv_set_str(&kv, key, str)
+                        : nvs_kv_set_u32(&kv, key, *u32);
     if (err == ESP_OK) {
-        err = nvs_commit(h);
+        err = nvs_kv_commit(&kv);
     }
-    nvs_close(h);
+    nvs_kv_close(&kv);
     return err == ESP_OK;
 }
 
 void settings_load(settings_t *s)
 {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        /* A partition from another firmware: start it over rather than run
-         * without settings. */
-        nvs_flash_erase();
-        err = nvs_flash_init();
-    }
+    /* nvs_kv_init() starts over a partition from another firmware rather
+     * than run without settings. */
+    const esp_err_t err = nvs_kv_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "NVS unavailable (%s); using build defaults",
                  esp_err_to_name(err));
     }
 
-    nvs_handle_t h = 0;
-    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
-        h = 0;
-    }
+    nvs_kv_t kv;
+    nvs_kv_open_ro(&kv, NS);   /* on failure every get returns its default */
     memset(s, 0, sizeof *s);
-    load_str(h, "ssid", s->ssid, sizeof s->ssid, CONFIG_BMS_WIFI_SSID);
-    load_str(h, "pass", s->pass, sizeof s->pass, CONFIG_BMS_WIFI_PASSWORD);
-    load_str(h, "server", s->server, sizeof s->server, CONFIG_BMS_SERVER_URL);
-    load_str(h, "token", s->token, sizeof s->token, "");
-    if (h == 0 || nvs_get_u32(h, "min_checkin", &s->min_checkin_s) != ESP_OK) {
-        s->min_checkin_s = 1;
-    }
-    if (h == 0 || nvs_get_u32(h, "live", &s->live_s) != ESP_OK || s->live_s > 3600u) {
+    nvs_kv_get_str(&kv, "ssid", s->ssid, sizeof s->ssid, CONFIG_BMS_WIFI_SSID);
+    nvs_kv_get_str(&kv, "pass", s->pass, sizeof s->pass, CONFIG_BMS_WIFI_PASSWORD);
+    nvs_kv_get_str(&kv, "server", s->server, sizeof s->server, CONFIG_BMS_SERVER_URL);
+    nvs_kv_get_str(&kv, "token", s->token, sizeof s->token, "");
+    s->min_checkin_s = nvs_kv_get_u32(&kv, "min_checkin", 1);
+    s->live_s        = nvs_kv_get_u32(&kv, "live", CONFIG_BMS_LIVE_S);
+    if (s->live_s > 3600u) {
         s->live_s = CONFIG_BMS_LIVE_S;
     }
-    if (h) {
-        nvs_close(h);
-    }
+    nvs_kv_close(&kv);
     if (s->token[0] && !token_ok(s->token)) {
         ESP_LOGW(TAG, "stored token is malformed; ignoring it");
         s->token[0] = '\0';

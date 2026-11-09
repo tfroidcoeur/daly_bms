@@ -29,7 +29,7 @@ idf.py --version                  # must be 5.x
 ```
 
 **Not 6.x.** v6.0 replaced `driver/twai.h` with a node-based API
-(`esp_twai_onchip.h`) and `twai_link.c` is written against 5.x. It will not
+(`esp_twai_onchip.h`) and `lib/esp32/lier_esp/twai_link.c` is written against 5.x. It will not
 compile, and the error will not obviously say why.
 
 ## 2. Plug in and confirm the chip talks

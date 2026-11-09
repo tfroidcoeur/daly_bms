@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "board.h"
+#include "bms_can.h"
 #include "bms_model.h"
 #include "console.h"
 #include "esp_attr.h"
@@ -44,7 +45,6 @@
 #include "sdkconfig.h"
 #include "settings.h"
 #include "snapshot_json.h"
-#include "twai_link.h"
 #include "ui.h"
 #include "virtual_bms.h"
 #include "warnings.h"
