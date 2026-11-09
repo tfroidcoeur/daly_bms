@@ -1,0 +1,6 @@
+# Extracted verbatim from Waveshare demo zip. Original path in zip: ESP-IDF/07_displaypanel_4inch/main/idf_component.yml
+# Zip URL: https://files.waveshare.com/wiki/ESP32-P4-WIFI6-Touch-LCD-XC/ESP32-P4-WIFI6-Touch-LCD-XC-Demo.zip
+# Untrusted vendor code, kept for reference only.
+## IDF Component Manager Manifest File
+dependencies:
+  espressif/esp_lcd_jd9365: "*"
