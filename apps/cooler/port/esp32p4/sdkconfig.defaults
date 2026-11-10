@@ -1,0 +1,95 @@
+CONFIG_IDF_TARGET="esp32p4"
+
+# Silicon revision. IDF 5.5 builds for P4 rev >= 3.0 by default, and the two
+# families are mutually exclusive. Waveshare's demo for this board is built for
+# rev < 3 (REV_MIN_1 = v0.1), so we match it. The board's actual revision is
+# UNCONFIRMED (doc section 8, #8): the boot log prints it. If it says v3.x, the
+# bootloader refuses this image; then drop these two lines.
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_1=y
+
+# ESP32-P4NRW32 module: 32 MB GD25Q256 NOR flash (QIO), 32 MB stacked PSRAM.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+CONFIG_SPI_FLASH_SUPPORT_GD_CHIP=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_SPEED_200M=y
+
+# LVGL's malloc is the C library's (CONFIG_LV_USE_CLIB_MALLOC below), so
+# malloc() must be able to hand out PSRAM. Requests above the threshold go to
+# PSRAM first (heap_caps_malloc_default): the 518 KB A8 face tint of the gauge,
+# draw layers and LVGL's image buffers. Small ones (widgets, styles, timers)
+# stay in faster internal RAM. 16 KB is the IDF default, spelled out here
+# because the gauge depends on it.
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+
+# Rendering is CPU-bound: -O2 and the larger L2 cache, as Waveshare's demo.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_CACHE_L2_CACHE_256KB=y
+CONFIG_CACHE_L2_CACHE_LINE_128B=y
+
+# 1 MB default app partition is too small for LVGL, Montserrat up to 48 px and
+# the 180 px digit font. partitions.csv gives the app 8 MB of the 32.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Console over the built-in USB serial/JTAG (the P4 default is UART), required
+# by cooler_console.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# The main loop sleeps 5..33 ms between lv_timer_handler calls; at the IDF
+# default of 100 Hz pdMS_TO_TICKS(5) would truncate to 0.
+CONFIG_FREERTOS_HZ=1000
+
+# app_main runs LVGL itself (render + flush, LV_OS_NONE), the cooler and the
+# UI update. LVGL's software renderer is stack hungry on complex masks.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+
+# The task watchdog stays on (IDF default); the main loop subscribes and feeds it.
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+
+# ---------------------------------------------------------------- LVGL
+# Mirrors tools/lv_conf.h (the host build) where it matters for the UI.
+CONFIG_LV_COLOR_DEPTH_16=y
+CONFIG_LV_USE_CLIB_MALLOC=y
+CONFIG_LV_USE_CLIB_STRING=y
+CONFIG_LV_USE_CLIB_SPRINTF=y
+CONFIG_LV_OS_NONE=y
+# 60 Hz cap for the refresh and input timers; the panel scans at ~131 Hz
+# (80 MHz / (800 x 760)), so this is the render budget, not the link.
+CONFIG_LV_DEF_REFR_PERIOD=16
+CONFIG_LV_USE_LOG=y
+CONFIG_LV_LOG_LEVEL_WARN=y
+CONFIG_LV_LOG_PRINTF=y
+# Draw routines stay in flash (behind the 256 KB L2 cache). With
+# LV_ATTRIBUTE_FAST_MEM_USE_IRAM the blenders take ~112 KB of IRAM, which next
+# to the 256 KB L2 overflows internal SRAM at link time.
+# CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM is not set
+
+# Fonts the UI uses (14/20/24/28/32/48) plus 12/16 as on the host.
+CONFIG_LV_FONT_MONTSERRAT_12=y
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_16=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_24=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+CONFIG_LV_FONT_MONTSERRAT_32=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
+CONFIG_LV_FONT_UNSCII_8=y
+CONFIG_LV_FONT_UNSCII_16=y
+CONFIG_LV_FONT_DEFAULT_UNSCII_8=y
+
+# Widgets: label, arc, line, image, scale and flex are used (default y); the
+# draw path needs SW_COMPLEX (arcs, triangles, masks) and A8 (the face tint).
+CONFIG_LV_USE_LABEL=y
+CONFIG_LV_USE_ARC=y
+CONFIG_LV_USE_LINE=y
+CONFIG_LV_USE_IMAGE=y
+CONFIG_LV_USE_SCALE=y
+CONFIG_LV_USE_FLEX=y
+CONFIG_LV_DRAW_SW_COMPLEX=y
+CONFIG_LV_DRAW_SW_SUPPORT_A8=y
+CONFIG_LV_DRAW_SW_SUPPORT_RGB565=y
+CONFIG_LV_USE_ANIMIMG=n

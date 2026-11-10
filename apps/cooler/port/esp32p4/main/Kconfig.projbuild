@@ -1,0 +1,59 @@
+menu "Cooler board (ESP32-P4-WIFI6-Touch-LCD-4C)"
+
+    comment "Pins: docs/cooler/hardware/esp32-p4-lcd-4c.md, sections 1-3"
+
+    config COOLER_LCD_RST_GPIO
+        int "LCD reset GPIO"
+        range 0 54
+        default 27
+        help
+          JD9365 panel reset (BSP_LCD_RST, R11 to the panel).
+
+    config COOLER_TOUCH_RST_GPIO
+        int "Touch reset GPIO"
+        range 0 54
+        default 23
+        help
+          GT911 reset (BSP_LCD_TOUCH_RST, R62). The touch INT line is not
+          wired to the MCU, so the controller is polled.
+
+    config COOLER_BACKLIGHT_GPIO
+        int "Backlight PWM GPIO"
+        range 0 54
+        default 26
+        help
+          LCD_BL_PWM into the boost driver's FB node. Inverted: pin low =
+          bright. board.c drives it through LEDC with output_invert only.
+
+    config COOLER_I2C_SDA_GPIO
+        int "Touch I2C SDA GPIO"
+        range 0 54
+        default 7
+
+    config COOLER_I2C_SCL_GPIO
+        int "Touch I2C SCL GPIO"
+        range 0 54
+        default 8
+
+    config COOLER_BACKLIGHT_PCT
+        int "Backlight brightness at boot (percent)"
+        range 0 100
+        default 80
+
+endmenu
+
+menu "Cooler firmware"
+
+    config COOLER_FAKE_DATA
+        bool "Feed the cooler with fake samples (no CAN)"
+        default y
+        help
+          A 60 s synthetic cycle: a 20 -> 95 -> 30 C ramp through every band
+          and both outputs, a 6 s dropout (NO DATA) and a 4 s sensor-open
+          stretch (250 C). Bench and UI work only; it never touches a GPIO.
+
+    config COOLER_PERF_LOG
+        bool "Log frame rate, render/flush times and heap every 5 s"
+        default y
+
+endmenu

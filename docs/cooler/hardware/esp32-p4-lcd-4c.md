@@ -141,7 +141,7 @@ Boot glitch and pull notes:
 | Flash size setting | demo sets 32MB at the end of `10_lvgl_demo_v9/sdkconfig.defaults` (the file sets 16MB earlier, then overrides) | `demo-extract/10_lvgl_demo_v9.sdkconfig.defaults` |
 | Flash mode | QIO (`CONFIG_ESPTOOLPY_FLASHMODE_QIO`) plus `SPI_FLASH_SUPPORT_GD_CHIP` | same |
 | Target | `CONFIG_IDF_TARGET="esp32p4"` | same |
-| Chip revision | `CONFIG_ESP32P4_REV_MIN_1=y` (REV_MIN_FULL=1) in the generated `sdkconfig`: needs silicon v1.0 or newer. Board silicon revision itself UNCONFIRMED (read with `esptool chip_id`/boot log). | `10_lvgl_demo_v9/sdkconfig` |
+| Chip revision | `CONFIG_ESP32P4_REV_MIN_1=y` (REV_MIN_FULL=1) in the generated `sdkconfig`: needs silicon v0.1 or newer (REV_MIN_FULL is major*100+minor, so 1 = v0.1). Board silicon revision itself UNCONFIRMED (read with `esptool chip_id`/boot log). | `10_lvgl_demo_v9/sdkconfig` |
 | CPU frequency | `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=360` | same |
 | PSRAM | `SPIRAM=y`, `SPIRAM_SPEED_200M` (speed 200), `SPIRAM_XIP_FROM_PSRAM=y` | demo sdkconfig.defaults |
 | L2 cache | `CACHE_L2_CACHE_256KB`, `CACHE_L2_CACHE_LINE_128B` | same |
@@ -175,7 +175,7 @@ Registry components for this board: `waveshare/esp32_p4_wifi6_touch_lcd_xc` late
 5. "Free" status of header GPIOs is inferred from schematic net-label counts, not from a continuity test.
 6. DS v0.5 inconsistency: Table 3-1 lists GPIO36 as floating at reset, a later pin-default listing says "IE, WPU". Pre-release datasheet; do not rely on pull states for GPIO34-38. Pull defaults for GPIO20/21/22/28 are "none listed", which is an absence of data, not a guarantee.
 7. DSI PHY lane bit rate inside the `JD9365_PANEL_BUS_DSI_2CH_CONFIG()` macro (the BSP passes 1500 Mbit/s explicitly; the standalone test app takes the macro default, unseen).
-8. Board silicon revision (demo requires >= v1.0).
+8. Board silicon revision (demo requires >= v0.1).
 9. Other I2C devices (camera sensor, any RTC).
 10. Public JD9365 and GT911 datasheets were not found, so none is fetched.
 

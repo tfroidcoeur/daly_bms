@@ -1,0 +1,20 @@
+dependencies:
+  idf:
+    version: ">=5.5"
+
+  # Pinned to the exact version the host build uses, so the two cannot drift.
+  lvgl/lvgl: "==9.5.0"
+
+  # Panel and touch drivers only, not the Waveshare BSP
+  # (waveshare/esp32_p4_wifi6_touch_lcd_xc): the BSP drags in esp_lvgl_port,
+  # esp_codec_dev, SD/SPIFFS and USB host, and it defaults to the 3.4-inch
+  # panel. board.c does the few things we need from it, with the 4-inch init
+  # table copied in.
+  #
+  # Both pinned to the registry's latest release as of 2026-11-09 (the hardware
+  # doc, section 1/2, "REG"). Waveshare's demo asks for "*" and "^1", so the
+  # version their build resolved is unknown (doc UNCONFIRMED #3); the latest in
+  # those ranges is the closest guess and is what they would resolve to today.
+  # Pinned exactly so a registry update cannot change the bring-up under us.
+  espressif/esp_lcd_jd9365: "==2.0.2"
+  espressif/esp_lcd_touch_gt911: "==1.2.1"
