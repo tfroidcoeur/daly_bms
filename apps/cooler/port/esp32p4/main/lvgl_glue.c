@@ -188,7 +188,11 @@ lv_display_t *lvgl_glue_init(board_t *b)
     const uint32_t fb_bytes = BOARD_LCD_H_RES * BOARD_LCD_V_RES * 2;
     lv_display_set_buffers(disp, b->fb[1], b->fb[0], fb_bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(disp, flush_cb);
-    ESP_ERROR_CHECK(board_set_frame_done_cb(b, on_frame_done, NULL));
+    /* Not fatal: without it every flush waits SWAP_TIMEOUT_MS (counted as
+     * swap timeouts in the perf log), and the cooler keeps running. */
+    if (board_set_frame_done_cb(b, on_frame_done, NULL) != ESP_OK) {
+        ESP_LOGE(TAG, "frame-done callback not registered; flushes will time out");
+    }
 
     if (b->touch) {
         lv_indev_t *indev = lv_indev_create();

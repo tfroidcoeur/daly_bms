@@ -109,6 +109,7 @@ add_library(cooler_core STATIC
     apps/cooler/core/alarm_state.c
     apps/cooler/core/cooler_cmd.c
     apps/cooler/core/cooler_cfg_text.c
+    apps/cooler/core/backlight_policy.c
 )
 target_include_directories(cooler_core PUBLIC apps/cooler/core lib/can lib/console)
 target_link_libraries(cooler_core PUBLIC lier_common)
@@ -130,6 +131,11 @@ add_executable(test_cooler_cfg_text apps/cooler/tests/test_cfg_text.c)
 target_link_libraries(test_cooler_cfg_text PRIVATE cooler_core)
 target_include_directories(test_cooler_cfg_text PRIVATE lib/test)
 add_test(NAME cooler_cfg_text COMMAND test_cooler_cfg_text)
+
+add_executable(test_cooler_backlight apps/cooler/tests/test_backlight.c)
+target_link_libraries(test_cooler_backlight PRIVATE cooler_core)
+target_include_directories(test_cooler_backlight PRIVATE lib/test)
+add_test(NAME cooler_backlight COMMAND test_cooler_backlight)
 
 # The same parser with invalid built-in defaults: a stored fix must still apply.
 add_executable(test_cooler_cfg_text_baddefaults

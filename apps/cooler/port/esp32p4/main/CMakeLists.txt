@@ -6,6 +6,7 @@ idf_component_register(
     SRCS
         "main.c"
         "board.c"
+        "can_source.c"
         "lvgl_glue.c"
         "fake_source.c"
         "${UI_DIR}/ui_cooler.c"

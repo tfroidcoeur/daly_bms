@@ -36,21 +36,93 @@ menu "Cooler board (ESP32-P4-WIFI6-Touch-LCD-4C)"
         default 8
 
     config COOLER_BACKLIGHT_PCT
-        int "Backlight brightness at boot (percent)"
+        int "Backlight brightness (percent)"
         range 0 100
         default 80
+        help
+          Normal brightness. An active alarm forces 100 %.
+
+    config COOLER_BACKLIGHT_DIM_MIN
+        int "Dim the backlight after this many idle minutes (0 = never)"
+        range 0 1440
+        default 10
+        help
+          Idle means no touch, no band change, no pump/fan change and no
+          alarm. Any of those brings full brightness back.
+
+    config COOLER_BACKLIGHT_DIM_PCT
+        int "Dimmed backlight brightness (percent)"
+        range 0 100
+        default 20
+
+    comment "Outputs and CAN: docs/cooler/hardware/esp32-p4-lcd-4c.md, sections 4-5"
+
+    config COOLER_PUMP_GPIO
+        int "Pump output GPIO"
+        range 0 54
+        default 21
+        help
+          Header J8 pin 29. Driven OFF first thing at boot; then
+          driven from the cooler core's status.
+
+    config COOLER_PUMP_ACTIVE_LOW
+        bool "Pump output is active low"
+        default n
+        help
+          n: pin high = pump on. y: pin low = pump on.
+          The board has no pull on this pin (the hardware doc recommends
+          fitting 10K externally) and it floats through reset and ROM boot.
+          Active high needs an external pull-down to stay OFF there; active
+          low needs an external pull-up (with a pull-down it is ON until
+          the firmware drives it OFF).
+
+    config COOLER_FAN_GPIO
+        int "Fan output GPIO"
+        range 0 54
+        default 22
+        help
+          Header J8 pin 30. Driven OFF first thing at boot; then
+          driven from the cooler core's status.
+
+    config COOLER_FAN_ACTIVE_LOW
+        bool "Fan output is active low"
+        default n
+        help
+          n: pin high = fan on. y: pin low = fan on.
+          The board has no pull on this pin (the hardware doc recommends
+          fitting 10K externally) and it floats through reset and ROM boot.
+          Active high needs an external pull-down to stay OFF there; active
+          low needs an external pull-up (with a pull-down it is ON until
+          the firmware drives it OFF).
+
+    config COOLER_CAN_TX_GPIO
+        int "CAN TX GPIO (to transceiver TXD)"
+        range 0 54
+        default 28
+        help
+          Header J8 pin 25. The controller runs listen-only and never
+          transmits, but TWAI needs a valid TX pin.
+
+    config COOLER_CAN_RX_GPIO
+        int "CAN RX GPIO (from transceiver RXD)"
+        range 0 54
+        default 20
+        help
+          Header J8 pin 27.
 
 endmenu
 
 menu "Cooler firmware"
 
     config COOLER_FAKE_DATA
-        bool "Feed the cooler with fake samples (no CAN)"
-        default y
+        bool "Feed the cooler with fake samples instead of CAN"
+        default n
         help
           A 60 s synthetic cycle: a 20 -> 95 -> 30 C ramp through every band
           and both outputs, a 6 s dropout (NO DATA) and a 4 s sensor-open
-          stretch (250 C). Bench and UI work only; it never touches a GPIO.
+          stretch (250 C). Bench and UI work only. CAN is then not opened at
+          all; the pump and fan outputs are still driven from the cooler, so
+          they follow the fake cycle.
 
     config COOLER_PERF_LOG
         bool "Log frame rate, render/flush times and heap every 5 s"

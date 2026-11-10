@@ -46,9 +46,17 @@ CONFIG_FREERTOS_HZ=1000
 # UI update. LVGL's software renderer is stack hungry on complex masks.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
 
-# The task watchdog stays on (IDF default); the main loop subscribes and feeds it.
+# The task watchdog stays on (IDF default); the main loop subscribes and feeds
+# it. A hang must reboot, not just warn: frozen outputs could be stuck OFF.
+# After the reboot the pins go OFF and the core's grace / stale rules decide.
+# 5 s: the loop's worst case is well under a second (it subscribes after the
+# first full LVGL render; a full-screen redraw and an NVS commit held under
+# the console lock take tens to a few hundred ms).
 CONFIG_ESP_TASK_WDT_EN=y
 CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 
 # ---------------------------------------------------------------- LVGL
 # Mirrors tools/lv_conf.h (the host build) where it matters for the UI.

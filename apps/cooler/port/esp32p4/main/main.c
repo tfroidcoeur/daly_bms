@@ -1,8 +1,14 @@
 /*
- * Cooler monitor on the Waveshare ESP32-P4-WIFI6-Touch-LCD-4C (T9a bring-up).
+ * Cooler monitor on the Waveshare ESP32-P4-WIFI6-Touch-LCD-4C.
  *
- * Display, touch, backlight and the cooler UI, fed by fake samples
- * (CONFIG_COOLER_FAKE_DATA). No CAN and no pump/fan outputs yet (T9b).
+ * Sevcon TPDO2 over listen-only TWAI (can_source.c) -> cooler core -> pump and
+ * fan GPIOs, plus the cooler UI on the display. CONFIG_COOLER_FAKE_DATA swaps
+ * CAN for a synthetic cycle (fake_source.c); the outputs are driven either way.
+ *
+ * The outputs are driven OFF before anything else runs; from then on the loop
+ * drives them every iteration from the core's status and decides nothing
+ * itself. No init failure (NVS, display, touch, CAN) stops that loop, so the
+ * core's boot-grace and stale rules still force them ON when no data comes.
  *
  * One task (app_main) owns LVGL. The console task (cooler_console) shares the
  * cooler, the alarm state and the config with it, so every core call and
@@ -13,7 +19,9 @@
 #include <stdio.h>
 
 #include "alarm_state.h"
+#include "backlight_policy.h"
 #include "board.h"
+#include "can_source.h"
 #include "cooler.h"
 #include "cooler_console.h"
 #include "cooler_settings.h"
@@ -36,6 +44,7 @@ static const char *TAG = "cooler";
 #define LOOP_MIN_MS 5u
 #define LOOP_MAX_MS 33u
 #define PERF_PERIOD_MS 5000u
+#define FAKE_NAG_MS 60000u
 
 static cooler_cfg_t     g_cfg;
 static cooler_t         g_cooler;
@@ -57,12 +66,12 @@ static void build_model(uint32_t now)
     g_model.cfg       = &g_cfg;
     g_model.st        = &g_st;
     g_model.alarm     = &g_alarm;
+#if CONFIG_COOLER_FAKE_DATA
     g_model.can       = (can_link_stats_t){ 0 };
     g_model.bitrate   = 0;
-#if CONFIG_COOLER_FAKE_DATA
     g_model.src_label = "fake";
 #else
-    g_model.src_label = "no source";
+    can_source_get(&g_model.can, &g_model.bitrate, &g_model.src_label);
 #endif
     g_model.now_ms    = now;
 }
@@ -90,13 +99,25 @@ static void log_output(const char *name, bool on, bool is_pump)
     const int16_t t_off = is_pump ? g_cfg.pump_off : g_cfg.fan_off;
     char why[64];
 
-    if (ovr != OVR_AUTO) {
-        snprintf(why, sizeof why, "manual");
-    } else if (st->src != SRC_OK || st->band == BAND_TOO_HOT) {
+    /* "forced" only for an ON the core imposed (source not OK, the recovery
+     * hold-off, TOO HOT) that a manual ON did not ask for anyway; it is
+     * checked first so a manual OFF cannot hide it. An OFF is never forced.
+     * "manual" only when the output is what the override asks for. */
+    const bool forced = on && ovr != OVR_ON
+                        && (st->src != SRC_OK || g_cooler.recovering
+                            || st->band == BAND_TOO_HOT);
+    if (forced && st->src != SRC_OK) {
         const alarm_kind_t k = alarm_state_kind(&g_alarm);
         snprintf(why, sizeof why, "forced: %s",
-                 k != ALARM_NONE ? alarm_kind_text(k)
-                 : st->src != SRC_OK ? src_name(st->src) : "TOO HOT");
+                 k != ALARM_NONE ? alarm_kind_text(k) : src_name(st->src));
+    } else if (forced && g_cooler.recovering) {
+        snprintf(why, sizeof why, "forced: recovery hold-off");
+    } else if (forced) {
+        snprintf(why, sizeof why, "forced: TOO HOT");
+    } else if (ovr != OVR_AUTO && on == (ovr == OVR_ON)) {
+        snprintf(why, sizeof why, "manual");
+    } else if (st->src != SRC_OK) {
+        snprintf(why, sizeof why, "%s", st->in_grace ? "boot grace" : src_name(st->src));
     } else if (on) {
         snprintf(why, sizeof why, "%d C >= %d", (int)st->motor_c, (int)t_on);
     } else {
@@ -108,7 +129,8 @@ static void log_output(const char *name, bool on, bool is_pump)
 /* Call with g_lock held, after alarm_state_update. */
 static void log_changes(void)
 {
-    /* Baseline is OFF, so the boot-time fail-safe forced ON is logged too. */
+    /* Baseline is OFF, the level board_outputs_init leaves, so the first
+     * ON (data or stale) is logged too. */
     static bool pump = false, fan = false;
     static alarm_kind_t kind = ALARM_NONE;
 
@@ -168,10 +190,24 @@ static void perf_add(perf_t *p, uint32_t handler_us, uint32_t now)
 }
 #endif
 
+/* Call with g_lock held: the effective outputs as the core decided them. */
+static void drive_outputs(void)
+{
+    board_output_set(BOARD_OUT_PUMP, g_st.pump_on);
+    board_output_set(BOARD_OUT_FAN, g_st.fan_on);
+}
+
 void app_main(void)
 {
+    /* Pump and fan start OFF (the level is latched before the pin becomes an
+     * output, so it never pulses ON). The core decides from here on: during
+     * the boot grace before the first frame it keeps them OFF, then forces
+     * them ON on stale. */
+    if (board_outputs_init() != ESP_OK) {
+        ESP_LOGE(TAG, "output init failed");
+    }
     /* The backlight pin is LOW = bright and sits low/floating from reset:
-     * put it under LEDC at duty 0 (dark) before anything else. */
+     * put it under LEDC at duty 0 (dark) next. */
     if (board_backlight_init() != ESP_OK) {
         ESP_LOGE(TAG, "backlight init failed");
     }
@@ -189,6 +225,10 @@ void app_main(void)
     alarm_state_init(&g_alarm, &g_cfg);
 #if CONFIG_COOLER_FAKE_DATA
     fake_source_init(t0);
+    ESP_LOGW(TAG, "*** FAKE DATA: CAN is not opened; the cooler and the pump/fan outputs "
+             "follow a synthetic 60 s cycle (CONFIG_COOLER_FAKE_DATA) ***");
+#else
+    ESP_LOGI(TAG, "source: CAN (listen-only TWAI, see the \"can\" log lines)");
 #endif
 
     g_lock = xSemaphoreCreateMutex();
@@ -199,8 +239,8 @@ void app_main(void)
     g_ctx.now_ms = now_ms;
     cooler_console_start(&g_ctx, g_lock);
 
-    /* A display failure must not stop the cooler (it will drive the pump and
-     * fan in T9b): log it and run headless. */
+    /* A display failure must not stop the cooler, which drives the pump and
+     * fan: log it and run headless. */
     const bool display = board_init(&g_board) == ESP_OK;
     if (display) {
         lvgl_glue_init(&g_board);
@@ -225,10 +265,33 @@ void app_main(void)
         ESP_LOGE(TAG, "display init failed; running without UI");
     }
 
-    ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
+    /* From here a hung loop trips the task watchdog, which panics and reboots
+     * (CONFIG_ESP_TASK_WDT_PANIC, panic = print + reboot): the pins go OFF
+     * through ROM boot and the core's grace / stale rules take over again.
+     * A failed subscribe only loses that, so it is logged, not fatal. */
+    if (esp_task_wdt_add(NULL) != ESP_OK) {
+        ESP_LOGE(TAG, "task watchdog subscribe failed; running unwatched");
+    }
 #if CONFIG_COOLER_PERF_LOG
     perf_t perf = { .t0 = now_ms(NULL) };
 #endif
+#if CONFIG_COOLER_FAKE_DATA
+    uint32_t fake_nag = now_ms(NULL);
+#endif
+    const backlight_cfg_t bl_cfg = {
+        .dim_after_ms = (uint32_t)CONFIG_COOLER_BACKLIGHT_DIM_MIN * 60000u,
+        .normal_pct   = CONFIG_COOLER_BACKLIGHT_PCT,
+        .dim_pct      = CONFIG_COOLER_BACKLIGHT_DIM_PCT,
+    };
+    backlight_state_t bl;
+    int bl_pct = CONFIG_COOLER_BACKLIGHT_PCT;
+    {
+        const backlight_in_t in0 = {
+            .alarm = false, .touched = false,
+            .band = g_st.band, .pump_on = g_st.pump_on, .fan_on = g_st.fan_on,
+        };
+        backlight_state_init(&bl, &in0, now_ms(NULL));
+    }
 
     for (;;) {
         const uint32_t now = now_ms(NULL);
@@ -236,9 +299,18 @@ void app_main(void)
         xSemaphoreTake(g_lock, portMAX_DELAY);
 #if CONFIG_COOLER_FAKE_DATA
         fake_source_poll(&g_cooler, now);
+        if (now - fake_nag >= FAKE_NAG_MS) {
+            fake_nag = now;
+            ESP_LOGW(TAG, "FAKE DATA: CAN is not in use");
+        }
+#else
+        /* Never blocks; reads the config here, so a console cfg set of
+         * cob_id / can_bitrate is picked up on this pass. */
+        can_source_poll(&g_cooler, &g_cfg, now);
 #endif
         cooler_tick(&g_cooler, now);
         cooler_get_status(&g_cooler, now, &g_st);
+        drive_outputs();
         alarm_state_update(&g_alarm, &g_st, now);
         log_changes();
         build_model(now);
@@ -251,10 +323,27 @@ void app_main(void)
          * lock, because acking touches the alarm state.
          */
         if (display) {
-            if (lvgl_glue_take_tap() && ui_cooler_tap(&g_model) == UI_TAP_ACK) {
+            const bool tap = lvgl_glue_take_tap();
+            /* A tap on a dimmed screen only wakes it (backlight_policy
+             * below); it is not also a page change or an ack. */
+            const bool dimmed = bl_pct < bl_cfg.normal_pct;
+            if (tap && !dimmed && ui_cooler_tap(&g_model) == UI_TAP_ACK) {
                 alarm_state_ack(&g_alarm, now);
             }
             ui_cooler_update(&g_model);
+
+            const backlight_in_t in = {
+                .alarm   = alarm_state_kind(&g_alarm) != ALARM_NONE,
+                .touched = tap,
+                .band    = g_st.band,
+                .pump_on = g_st.pump_on,
+                .fan_on  = g_st.fan_on,
+            };
+            const int pct = backlight_policy(&bl_cfg, &bl, &in, now, &bl);
+            if (pct != bl_pct) {
+                bl_pct = pct;
+                board_backlight_set(pct);
+            }
         }
         xSemaphoreGive(g_lock);
 

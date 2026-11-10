@@ -59,6 +59,93 @@ static bool s_bl_ready;
 static board_frame_done_cb_t s_frame_cb;
 static void *s_frame_ctx;
 
+/* ---------------------------------------------------------------- outputs */
+
+#if CONFIG_COOLER_PUMP_ACTIVE_LOW
+#define PUMP_ON_LEVEL 0u
+#else
+#define PUMP_ON_LEVEL 1u
+#endif
+#if CONFIG_COOLER_FAN_ACTIVE_LOW
+#define FAN_ON_LEVEL 0u
+#else
+#define FAN_ON_LEVEL 1u
+#endif
+
+#define PIN_DIFF(a, b) _Static_assert((a) != (b), #a " and " #b " share a GPIO")
+PIN_DIFF(CONFIG_COOLER_PUMP_GPIO, CONFIG_COOLER_FAN_GPIO);
+PIN_DIFF(CONFIG_COOLER_PUMP_GPIO, CONFIG_COOLER_CAN_TX_GPIO);
+PIN_DIFF(CONFIG_COOLER_PUMP_GPIO, CONFIG_COOLER_CAN_RX_GPIO);
+PIN_DIFF(CONFIG_COOLER_PUMP_GPIO, CONFIG_COOLER_BACKLIGHT_GPIO);
+PIN_DIFF(CONFIG_COOLER_FAN_GPIO, CONFIG_COOLER_CAN_TX_GPIO);
+PIN_DIFF(CONFIG_COOLER_FAN_GPIO, CONFIG_COOLER_CAN_RX_GPIO);
+PIN_DIFF(CONFIG_COOLER_FAN_GPIO, CONFIG_COOLER_BACKLIGHT_GPIO);
+PIN_DIFF(CONFIG_COOLER_CAN_TX_GPIO, CONFIG_COOLER_CAN_RX_GPIO);
+PIN_DIFF(CONFIG_COOLER_CAN_TX_GPIO, CONFIG_COOLER_BACKLIGHT_GPIO);
+PIN_DIFF(CONFIG_COOLER_CAN_RX_GPIO, CONFIG_COOLER_BACKLIGHT_GPIO);
+/* ... and none of them on a display / touch pin. */
+#define PIN_NOT_BOARD(p) \
+    PIN_DIFF(p, CONFIG_COOLER_LCD_RST_GPIO); PIN_DIFF(p, CONFIG_COOLER_TOUCH_RST_GPIO); \
+    PIN_DIFF(p, CONFIG_COOLER_I2C_SDA_GPIO); PIN_DIFF(p, CONFIG_COOLER_I2C_SCL_GPIO)
+PIN_NOT_BOARD(CONFIG_COOLER_PUMP_GPIO);
+PIN_NOT_BOARD(CONFIG_COOLER_FAN_GPIO);
+PIN_NOT_BOARD(CONFIG_COOLER_CAN_TX_GPIO);
+PIN_NOT_BOARD(CONFIG_COOLER_CAN_RX_GPIO);
+#undef PIN_NOT_BOARD
+#undef PIN_DIFF
+
+static const struct {
+    gpio_num_t  pin;
+    uint32_t    on_level;
+    const char *name;
+} s_out[2] = {
+    [BOARD_OUT_PUMP] = { (gpio_num_t)CONFIG_COOLER_PUMP_GPIO, PUMP_ON_LEVEL, "pump" },
+    [BOARD_OUT_FAN]  = { (gpio_num_t)CONFIG_COOLER_FAN_GPIO,  FAN_ON_LEVEL,  "fan" },
+};
+
+esp_err_t board_outputs_init(void)
+{
+    esp_err_t ret = ESP_OK;
+    for (size_t i = 0; i < 2; i++) {
+        /* Output latch first, direction second: from here on the pin is
+         * driven OFF and never pulses ON. Before this (reset, ROM boot) it is
+         * high-Z: only an external pull to the inactive level (pull-down for
+         * active high, pull-up for active low) keeps it OFF then. */
+        const uint32_t off_level = 1u - s_out[i].on_level;
+        esp_err_t err = gpio_set_level(s_out[i].pin, off_level);
+        if (err == ESP_OK) {
+            const gpio_config_t io = {
+                .pin_bit_mask = 1ULL << s_out[i].pin,
+                .mode = GPIO_MODE_OUTPUT,
+                .pull_up_en = GPIO_PULLUP_DISABLE,
+                .pull_down_en = GPIO_PULLDOWN_DISABLE,
+                .intr_type = GPIO_INTR_DISABLE,
+            };
+            err = gpio_config(&io);
+        }
+        if (err == ESP_OK) {
+            err = gpio_set_level(s_out[i].pin, off_level);
+        }
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "%s output GPIO%d: %s", s_out[i].name, (int)s_out[i].pin,
+                     esp_err_to_name(err));
+            ret = err;
+        } else {
+            ESP_LOGI(TAG, "%s output GPIO%d OFF (active %s)", s_out[i].name, (int)s_out[i].pin,
+                     s_out[i].on_level ? "high" : "low");
+        }
+    }
+    return ret;
+}
+
+void board_output_set(board_out_t which, bool on)
+{
+    if ((unsigned)which >= 2u) {
+        return;
+    }
+    gpio_set_level(s_out[which].pin, on ? s_out[which].on_level : 1u - s_out[which].on_level);
+}
+
 /* ---------------------------------------------------------------- backlight */
 
 /*

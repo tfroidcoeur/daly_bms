@@ -15,6 +15,7 @@ idf_component_register(
         "${CORE_DIR}/alarm_state.c"
         "${CORE_DIR}/cooler_cmd.c"
         "${CORE_DIR}/cooler_cfg_text.c"
+        "${CORE_DIR}/backlight_policy.c"
         "${LIB_DIR}/console/cmd.c"
     INCLUDE_DIRS
         "${CORE_DIR}"
