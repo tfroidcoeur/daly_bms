@@ -52,6 +52,9 @@
 #ifndef COOLER_DEFAULT_STALE_MS
 #define COOLER_DEFAULT_STALE_MS 2000
 #endif
+#ifndef COOLER_DEFAULT_BOOT_GRACE_MS
+#define COOLER_DEFAULT_BOOT_GRACE_MS 60000
+#endif
 #ifndef COOLER_DEFAULT_OVERRIDE_MS
 #define COOLER_DEFAULT_OVERRIDE_MS 600000
 #endif
@@ -73,6 +76,7 @@ typedef struct {
     int8_t   heatsink_offset;
     uint32_t can_bitrate;       /* 0 = auto */
     uint32_t stale_ms;
+    uint32_t boot_grace_ms;     /* outputs stay OFF this long before the first frame; 0 = none */
     uint32_t override_ms;
     uint32_t ack_ms;
     uint32_t clear_holdoff_ms;

@@ -16,6 +16,7 @@ static alarm_kind_t classify(const cooler_status_t *st)
     case SRC_BUS_OFF:
         return ALARM_BUS_OFF;
     case SRC_WAITING:
+        return st->in_grace ? ALARM_NONE : ALARM_NO_DATA;   /* boot grace: not yet an alarm */
     case SRC_STALE:
         return ALARM_NO_DATA;
     case SRC_FAULT:

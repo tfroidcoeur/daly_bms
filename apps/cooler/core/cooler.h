@@ -2,7 +2,15 @@
  * The cooler state machine: decides whether the pump and the fan run.
  *
  * Fail-safe is the overriding rule: whenever the temperature is missing, stale,
- * faulted or the bus is off, both outputs are ON - even against a manual OFF.
+ * faulted or the bus is off, both outputs are ON - even against a manual OFF - except
+ * during the boot grace before the first frame (cfg boot_grace_ms): there AUTO is OFF
+ * (src WAITING), so a slow-starting controller does not run the pump for nothing. Only AUTO
+ * is OFF: a manual ON works, a manual OFF is the same as AUTO, and bus-off or an invalid
+ * config still force ON and end the grace (cleared with no sample yet, src is STALE).
+ * The grace also ends at the first sample, or when it expires with no sample: then src is
+ * STALE (latched, only a sample clears it), outputs are ON and the clear hold-off applies.
+ * boot_grace_ms = 0 disables the grace: WAITING with both outputs ON, as before. The grace
+ * never applies again once it has ended.
  * Time is passed in (now_ms, wrapping uint32); all comparisons are wrap-safe.
  *
  * Also forced ON: an invalid configuration (SRC_CFG_INVALID), the TOO_HOT band (a manual
@@ -33,6 +41,8 @@ typedef struct {
     uint32_t            last_ms;
     bool                have_sample;
     bool                stale_latched; /* set by update, cleared only by cooler_on_sample */
+    uint32_t            boot_ms;        /* cooler_init time */
+    bool                grace_over;     /* latched: boot grace ended (or a sample was seen) */
     bool                bus_off;
     bool                recovering;     /* a non-OK spell happened: outputs ON until clean */
     bool                ok_run;         /* the source has been OK since ok_since_ms */
@@ -54,6 +64,7 @@ typedef struct {
 typedef struct {
     cooler_src_t  src;
     cooler_band_t band;
+    bool          in_grace;         /* WAITING inside the boot grace: outputs follow AUTO = OFF */
     bool          have_valid;       /* motor_c, heatsink and min/max are meaningful */
     int16_t       motor_c;          /* last non-faulted reading */
     bool          has_heatsink;

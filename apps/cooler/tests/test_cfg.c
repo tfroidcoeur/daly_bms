@@ -33,6 +33,7 @@ static void test_defaults(void)
     CHECK_EQ(c.heatsink_offset, 2);
     CHECK_EQ(c.can_bitrate, 250000);
     CHECK_EQ(c.stale_ms, 2000);
+    CHECK_EQ(c.boot_grace_ms, 60000);
     CHECK_EQ(c.override_ms, 600000);
     CHECK_EQ(c.ack_ms, 60000);
     CHECK_EQ(c.clear_holdoff_ms, 5000);
@@ -262,7 +263,7 @@ static void test_foreach_roundtrip(void)
     c.can_bitrate = 0;
     c.cob_id = 0x316;
     cooler_cfg_foreach(&c, collect, &seen);
-    CHECK_EQ(seen.n, 18);
+    CHECK_EQ(seen.n, 19);
 
     /* Feeding every key/value back into a fresh config reproduces it. */
     cooler_cfg_t d = defaults();
@@ -280,8 +281,29 @@ static void test_foreach_roundtrip(void)
     }
 }
 
+static void test_boot_grace_cfg(void)
+{
+    cooler_cfg_t c = defaults();
+    const char *err = NULL;
+    char buf[32];
+    CHECK(cooler_cfg_set(&c, "boot_grace_ms", "0", &err));
+    CHECK_EQ(c.boot_grace_ms, 0);
+    CHECK(cooler_cfg_set(&c, "boot_grace_ms", "600000", &err));
+    CHECK_EQ(c.boot_grace_ms, 600000);
+    CHECK(cooler_cfg_format(&c, "boot_grace_ms", buf, sizeof buf));
+    CHECK(strcmp(buf, "600000") == 0);
+    CHECK(!cooler_cfg_set(&c, "boot_grace_ms", "600001", &err));
+    CHECK(err != NULL);
+    CHECK_EQ(c.boot_grace_ms, 600000);               /* untouched */
+    CHECK(!cooler_cfg_set(&c, "boot_grace_ms", "-1", &err));
+    CHECK(!cooler_cfg_set(&c, "boot_grace_ms", "abc", &err));
+    c.boot_grace_ms = 600001;                        /* e.g. a bad NVS value */
+    CHECK(cooler_cfg_validate(&c) != NULL);
+}
+
 const test_case_t tests_cfg[] = {
     { "defaults",                   test_defaults },
+    { "boot_grace_ms",              test_boot_grace_cfg },
     { "validate bands",             test_validate_bands },
     { "validate hysteresis",        test_validate_hysteresis },
     { "validate limits",            test_validate_limits },

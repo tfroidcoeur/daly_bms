@@ -126,6 +126,18 @@ menu "Cooler defaults"
         help
           Milliseconds without a frame before the data counts as stale (250..60000).
 
+    config COOLER_BOOT_GRACE_MS
+        int "boot_grace_ms"
+        range 0 600000
+        default 60000
+        help
+          Milliseconds after boot during which the pump and fan stay OFF while no
+          temperature frame has arrived yet (0..600000). When it expires with no
+          frame the data counts as lost and both outputs go ON. 0 disables the
+          grace: outputs are ON from boot until the first frame (the strictest
+          fail-safe). Safety trade-off: a nonzero value leaves the cooling off for
+          that long if the controller is already hot at power-up and silent.
+
     config COOLER_OVERRIDE_MS
         int "override_ms"
         range 1000 86400000

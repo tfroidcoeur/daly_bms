@@ -1,6 +1,7 @@
 /* cooler_t: bands, hysteresis, fail-safe, overrides. Defaults: pump 50/42, fan 65/55. */
 #include <string.h>
 
+#include "alarm_state.h"
 #include "check.h"
 #include "cooler.h"
 #include "tests.h"
@@ -14,6 +15,17 @@ static void fx_init(fx_t *f, uint32_t now)
 {
     memset(f, 0, sizeof *f);
     cooler_cfg_defaults(&f->cfg);
+    f->cfg.boot_grace_ms = 0;   /* the older tests assume ON from boot; grace has its own tests */
+    cooler_init(&f->t, &f->cfg, now);
+}
+
+/* Boot grace fixture: grace 10000 ms, stale 2000, hold-off 5000 (the defaults). */
+#define GRACE 10000u
+static void gx_init(fx_t *f, uint32_t now)
+{
+    memset(f, 0, sizeof *f);
+    cooler_cfg_defaults(&f->cfg);
+    f->cfg.boot_grace_ms = GRACE;
     cooler_init(&f->t, &f->cfg, now);
 }
 
@@ -816,6 +828,305 @@ static void test_set_override_bounds(void)
     CHECK(cooler_set_override(&f.t, COOLER_FAN, OVR_ON, 100));
 }
 
+static void test_grace_no_samples(void)
+{
+    fx_t f;
+    gx_init(&f, 1000);
+    cooler_status_t s = st(&f, 1000);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(!s.pump_on && !s.fan_on);
+    s = st(&f, 1000 + GRACE - 1);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(!s.pump_on && !s.fan_on);
+    s = st(&f, 1000 + GRACE);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+    s = st(&f, 1000 + 10 * GRACE);                   /* stays latched */
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+
+    alarm_state_t a;
+    alarm_state_init(&a, &f.cfg);
+    alarm_state_update(&a, &s, 1000 + 10 * GRACE);
+    CHECK_EQ(alarm_state_kind(&a), ALARM_NO_DATA);
+}
+
+static void test_grace_zero(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    f.cfg.boot_grace_ms = 0;
+    cooler_init(&f.t, &f.cfg, 500);
+    cooler_status_t s = st(&f, 500);
+    CHECK_EQ(s.src, SRC_WAITING);                    /* exactly the pre-grace behaviour */
+    CHECK(s.pump_on && s.fan_on);
+    s = st(&f, 500 + 3600000u);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_grace_cool_sample_then_stale(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    feed(&f, 30, GRACE / 2);
+    cooler_status_t s = st(&f, GRACE / 2);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(!s.pump_on && !s.fan_on);                  /* no hold-off: grace is not a spell */
+    s = st(&f, GRACE / 2 + 1999);
+    CHECK(!s.pump_on && !s.fan_on);
+    s = st(&f, GRACE / 2 + 2000);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+    /* a sample after that is a normal recovery, with the hold-off */
+    feed(&f, 30, GRACE / 2 + 2100);
+    s = st(&f, GRACE / 2 + 2100);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_grace_hot_sample(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    feed(&f, 50, 100);                               /* pump_on 50, fan_on 65 */
+    cooler_status_t s = st(&f, 100);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on);
+    CHECK(!s.fan_on);
+    feed(&f, 65, 200);
+    s = st(&f, 200);
+    CHECK(s.pump_on && s.fan_on);
+    /* between off and on: grace left the hysteresis state OFF */
+    gx_init(&f, 0);
+    feed(&f, 45, 100);
+    s = st(&f, 100);
+    CHECK(!s.pump_on && !s.fan_on);
+}
+
+static void test_grace_sample_after_expiry(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    CHECK_EQ(st(&f, GRACE).src, SRC_STALE);
+    feed(&f, 30, GRACE + 1000);
+    cooler_status_t s = st(&f, GRACE + 1000);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on && s.fan_on);
+    feed(&f, 30, GRACE + 1000 + 4999);
+    s = st(&f, GRACE + 1000 + 4999);
+    CHECK(s.pump_on && s.fan_on);
+    feed(&f, 30, GRACE + 1000 + 5000);
+    s = st(&f, GRACE + 1000 + 5000);
+    CHECK(!s.pump_on && !s.fan_on);
+}
+
+static void test_grace_overrides(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    CHECK(cooler_set_override(&f.t, COOLER_PUMP, OVR_ON, 100));
+    cooler_status_t s = st(&f, 100);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(s.pump_on);
+    CHECK(!s.fan_on);
+    CHECK(cooler_set_override(&f.t, COOLER_PUMP, OVR_OFF, 200));
+    CHECK(cooler_set_override(&f.t, COOLER_FAN, OVR_OFF, 200));
+    s = st(&f, 200);
+    CHECK(!s.pump_on && !s.fan_on);
+    s = st(&f, GRACE);                               /* expiry beats a manual OFF */
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_grace_bus_off_and_cfg_invalid(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    cooler_set_bus_off(&f.t, true, 100);
+    cooler_status_t s = st(&f, 100);
+    CHECK_EQ(s.src, SRC_BUS_OFF);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK(!s.in_grace);
+    /* a real spell ends the grace: after it, still no sample means STALE, outputs ON */
+    cooler_set_bus_off(&f.t, false, 200);
+    s = st(&f, 200);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK(!s.in_grace);
+
+    gx_init(&f, 0);
+    f.cfg.fan_off = 70;                              /* invalid */
+    s = st(&f, 100);
+    CHECK_EQ(s.src, SRC_CFG_INVALID);
+    CHECK(s.pump_on && s.fan_on);
+    f.cfg.fan_off = 55;
+    s = st(&f, 200);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_grace_flapping_bus_never_off(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    bool bus = false;
+    for (uint32_t now = 100; now < GRACE / 2; now += 100) {
+        bus = !bus;
+        cooler_set_bus_off(&f.t, bus, now);
+        cooler_status_t s = st(&f, now);
+        CHECK(s.pump_on && s.fan_on);                /* never OFF, whichever way the bus flaps */
+    }
+}
+
+static void test_grace_bus_off_then_sample_holdoff(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    cooler_set_bus_off(&f.t, true, 100);
+    cooler_set_bus_off(&f.t, false, 200);
+    feed(&f, 30, 300);
+    cooler_status_t s = st(&f, 300);
+    CHECK_EQ(s.src, SRC_OK);
+    CHECK(s.pump_on && s.fan_on);                    /* hold-off */
+    feed(&f, 30, 5299);
+    CHECK(st(&f, 5299).pump_on);
+    feed(&f, 30, 5300);
+    s = st(&f, 5300);
+    CHECK(!s.pump_on && !s.fan_on);
+}
+
+static void test_grace_in_grace_flag(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    CHECK(st(&f, 0).in_grace);
+    CHECK(st(&f, GRACE - 1).in_grace);
+    CHECK(!st(&f, GRACE).in_grace);
+    gx_init(&f, 0);
+    feed(&f, 30, 100);
+    CHECK(!st(&f, 100).in_grace);
+    f.cfg.boot_grace_ms = 0;                         /* no grace: WAITING, but not "in grace" */
+    cooler_init(&f.t, &f.cfg, 0);
+    CHECK(!st(&f, 0).in_grace);
+}
+
+static void test_grace_alarm_starts_at_expiry(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    alarm_state_t a;
+    alarm_state_init(&a, &f.cfg);
+    cooler_status_t s = st(&f, GRACE - 1);
+    alarm_state_update(&a, &s, GRACE - 1);
+    CHECK_EQ(alarm_state_kind(&a), ALARM_NONE);      /* no alarm during grace */
+    alarm_state_ack(&a, GRACE - 1);                  /* nothing to acknowledge */
+    alarm_state_update(&a, &s, GRACE - 1);
+    CHECK(!alarm_state_acked(&a));
+    s = st(&f, GRACE);
+    alarm_state_update(&a, &s, GRACE);
+    CHECK_EQ(alarm_state_kind(&a), ALARM_NO_DATA);   /* fresh: unacked and blinking */
+    CHECK(!alarm_state_acked(&a));
+    CHECK(alarm_state_blink_on(&a));
+
+    /* WAITING with grace 0 is still an alarm */
+    gx_init(&f, 0);
+    f.cfg.boot_grace_ms = 0;
+    cooler_init(&f.t, &f.cfg, 0);
+    alarm_state_init(&a, &f.cfg);
+    s = st(&f, 0);
+    alarm_state_update(&a, &s, 0);
+    CHECK_EQ(alarm_state_kind(&a), ALARM_NO_DATA);
+}
+
+static void test_grace_runtime_zero(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    CHECK(!st(&f, 100).pump_on);
+    f.cfg.boot_grace_ms = 0;
+    cooler_status_t s = st(&f, 200);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK(!s.in_grace);
+}
+
+static void test_grace_runtime_raised_after_expiry(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    CHECK_EQ(st(&f, GRACE).src, SRC_STALE);
+    f.cfg.boot_grace_ms = 10 * GRACE;
+    cooler_status_t s = st(&f, GRACE + 1);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+    CHECK(!s.in_grace);
+    /* and zeroing it after expiry keeps STALE, not WAITING */
+    f.cfg.boot_grace_ms = 0;
+    s = st(&f, GRACE + 2);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_grace_runtime_lowered(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    CHECK_EQ(st(&f, 5000).src, SRC_WAITING);
+    f.cfg.boot_grace_ms = 3000;                      /* already elapsed: expires now */
+    cooler_status_t s = st(&f, 5001);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_grace_override_expiry(void)
+{
+    fx_t f;
+    gx_init(&f, 0);
+    f.cfg.override_ms = 1000;
+    CHECK(cooler_set_override(&f.t, COOLER_PUMP, OVR_ON, 100));
+    CHECK(st(&f, 1099).pump_on);
+    cooler_status_t s = st(&f, 1100);                /* override over, still in grace */
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(!s.pump_on);
+    CHECK_EQ(s.pump_ovr, OVR_AUTO);
+}
+
+static void test_grace_default_end_to_end(void)
+{
+    fx_t f;
+    memset(&f, 0, sizeof f);
+    cooler_cfg_defaults(&f.cfg);
+    CHECK_EQ(f.cfg.boot_grace_ms, 60000);
+    cooler_init(&f.t, &f.cfg, 0);
+    cooler_status_t s = st(&f, 59999);
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(s.in_grace);
+    CHECK(!s.pump_on && !s.fan_on);
+    s = st(&f, 60000);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+}
+
+static void test_grace_wrap(void)
+{
+    fx_t f;
+    const uint32_t t0 = UINT32_MAX - 4000u;          /* grace crosses the wrap */
+    gx_init(&f, t0);
+    cooler_status_t s = st(&f, t0 + GRACE - 1);      /* wrapped past 0 */
+    CHECK_EQ(s.src, SRC_WAITING);
+    CHECK(!s.pump_on && !s.fan_on);
+    s = st(&f, t0 + GRACE);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(s.pump_on && s.fan_on);
+
+    /* grace over is latched: a clock that comes round again cannot re-enter it. The
+     * wrapped age would read as "in the future" (0), so only the latch prevents it. */
+    s = st(&f, t0 + GRACE + 0xFFFFFFF0u);
+    CHECK_EQ(s.src, SRC_STALE);
+    CHECK(!s.in_grace);
+    CHECK(s.pump_on && s.fan_on);
+}
+
 const test_case_t tests_cooler[] = {
     { "boot state",                  test_boot_state },
     { "waiting -> ok",               test_waiting_to_ok },
@@ -847,5 +1158,22 @@ const test_case_t tests_cooler[] = {
     { "hold-off restart + config",   test_holdoff_restarts_and_is_configurable },
     { "invalid cfg forces ON",       test_invalid_cfg_forces_on },
     { "set_override bounds",         test_set_override_bounds },
+    { "grace: no samples",           test_grace_no_samples },
+    { "grace: zero",                 test_grace_zero },
+    { "grace: cool sample, stale",   test_grace_cool_sample_then_stale },
+    { "grace: hot sample",           test_grace_hot_sample },
+    { "grace: sample after expiry",  test_grace_sample_after_expiry },
+    { "grace: overrides",            test_grace_overrides },
+    { "grace: bus off, cfg invalid", test_grace_bus_off_and_cfg_invalid },
+    { "grace: clock wrap",           test_grace_wrap },
+    { "grace: flapping bus stays ON", test_grace_flapping_bus_never_off },
+    { "grace: bus off then sample",  test_grace_bus_off_then_sample_holdoff },
+    { "grace: in_grace flag",        test_grace_in_grace_flag },
+    { "grace: alarm at expiry",      test_grace_alarm_starts_at_expiry },
+    { "grace: runtime set to 0",     test_grace_runtime_zero },
+    { "grace: runtime raised",       test_grace_runtime_raised_after_expiry },
+    { "grace: runtime lowered",      test_grace_runtime_lowered },
+    { "grace: override expiry",      test_grace_override_expiry },
+    { "grace: default end to end",   test_grace_default_end_to_end },
     { NULL, NULL }
 };

@@ -41,6 +41,7 @@ static void fx_init(fx_t *f, bool with_persist)
 {
     memset(f, 0, sizeof *f);
     cooler_cfg_defaults(&f->cfg);
+    f->cfg.boot_grace_ms = 0;   /* these tests assume the outputs are ON at boot */
     f->now = 1000;
     cooler_init(&f->cooler, &f->cfg, f->now);
     f->persist_ok = true;
@@ -78,7 +79,7 @@ static void test_cfg_show(void)
     fx_t f;
     fx_init(&f, false);
     CHECK_EQ(run(&f, "cfg show"), 0);
-    CHECK_EQ(f.lines, 18);
+    CHECK_EQ(f.lines, 19);
     CHECK(has(&f, "cool_max=40\n"));
     CHECK(has(&f, "pump_on=50\n"));
     CHECK(has(&f, "cob_id=0x281\n"));

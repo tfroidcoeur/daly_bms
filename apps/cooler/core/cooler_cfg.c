@@ -31,6 +31,7 @@ static const key_t_ KEYS[] = {
     KEY(heatsink_offset,  K_I8,  -1, 7),
     KEY(can_bitrate,      K_RATE, 0, 1000000),
     KEY(stale_ms,         K_U32, 250, 60000),
+    KEY(boot_grace_ms,    K_U32, 0, 600000),
     KEY(override_ms,      K_U32, 1000, 86400000),
     KEY(ack_ms,           K_U32, 1000, 3600000),
     KEY(clear_holdoff_ms, K_U32, 0, 60000),
@@ -90,6 +91,7 @@ void cooler_cfg_defaults(cooler_cfg_t *cfg)
     cfg->heatsink_offset = COOLER_DEFAULT_HEATSINK_OFFSET;
     cfg->can_bitrate = COOLER_DEFAULT_CAN_BITRATE;
     cfg->stale_ms = COOLER_DEFAULT_STALE_MS;
+    cfg->boot_grace_ms = COOLER_DEFAULT_BOOT_GRACE_MS;
     cfg->override_ms = COOLER_DEFAULT_OVERRIDE_MS;
     cfg->ack_ms = COOLER_DEFAULT_ACK_MS;
     cfg->clear_holdoff_ms = COOLER_DEFAULT_CLEAR_HOLDOFF_MS;
@@ -149,6 +151,9 @@ const char *cooler_cfg_validate(const cooler_cfg_t *c)
     }
     if (c->stale_ms < 250 || c->stale_ms > 60000) {
         return "stale_ms must be in 250..60000";
+    }
+    if (c->boot_grace_ms > 600000) {
+        return "boot_grace_ms must be in 0..600000";
     }
     if (c->temp_offset < 0 || c->temp_offset > 6) {
         return "temp_offset must leave room for 2 bytes in an 8 byte frame (0..6)";

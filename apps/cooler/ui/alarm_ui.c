@@ -429,24 +429,22 @@ void alarm_ui_create(lv_obj_t *parent)
 
 /* ------------------------------------------------------------ update */
 
-static const char *pill_text(alarm_kind_t k)
-{
-    return k == ALARM_CFG_INVALID ? "CONFIG INVALID - PUMP + FAN ON" : "PUMP + FAN FORCED ON";
-}
-
 /*
  * TOO HOT stays raised for clear_holdoff_ms after the band drops, but the cooler only
  * forces the outputs while the band is TOO_HOT on a good source. Say "FORCED ON" only
  * then; otherwise show the real output state.
  */
-static void update_outputs_line(const ui_model_t *m, lv_obj_t *label)
+static void update_outputs_line(const ui_model_t *m, alarm_kind_t kind, lv_obj_t *label)
 {
     char t[sizeof g_out_txt];
     const cooler_status_t *st = m->st;
     if (st == NULL) {
         snprintf(t, sizeof t, "PUMP + FAN FORCED ON");
-    } else if (st->band == BAND_TOO_HOT && st->src == SRC_OK) {
-        snprintf(t, sizeof t, "PUMP + FAN FORCED ON");
+    } else if (kind == ALARM_TOO_HOT ? (st->band == BAND_TOO_HOT && st->src == SRC_OK)
+                                     : (st->pump_on && st->fan_on)) {
+        /* Data-lost alarms force both outputs ON; say so only while both really are. */
+        snprintf(t, sizeof t, "%sPUMP + FAN %s", kind == ALARM_CFG_INVALID ? "CONFIG INVALID - " : "",
+                 kind == ALARM_CFG_INVALID ? "ON" : "FORCED ON");
     } else {
         snprintf(t, sizeof t, "PUMP %s - FAN %s", st->pump_on ? "ON" : "OFF",
                  st->fan_on ? "ON" : "OFF");
@@ -485,9 +483,7 @@ static void enter(ov_mode_t mode, alarm_kind_t kind)
     }
     const lv_color_t accent = kind == ALARM_TOO_HOT ? UI_COL_TOO_HOT : UI_COL_DATA_LOST;
     lv_obj_set_style_border_color(g_pill, accent, 0);
-    if (kind != ALARM_TOO_HOT) {   /* TOO HOT: update_outputs_line() fills it each loop */
-        lv_label_set_text(g_pill, pill_text(kind));
-    }
+    /* The outputs line (pill or banner) is filled each loop by update_outputs_line(). */
 
     if (lost) {
         set_label_fitted(g_title, alarm_kind_text(kind), g_haz_in, g_d * 2 / 100, g_d / 30, 384);
@@ -504,9 +500,6 @@ static void enter(ov_mode_t mode, alarm_kind_t kind)
         snprintf(t, sizeof t, LV_SYMBOL_WARNING " %s", alarm_kind_text(kind));
         const int32_t dy = lv_obj_get_y(g_banner) + g_d * 5 / 100 + 25 - g_cy;
         set_label_fitted(g_ban_title, t, g_d / 2, dy, g_d / 25, 256);
-        if (kind != ALARM_TOO_HOT) {
-            lv_label_set_text(g_ban_line, pill_text(kind));
-        }
     }
 }
 
@@ -614,8 +607,6 @@ static void update_hot(const ui_model_t *m, bool blink)
             invalidate_ring(g_shock, lo - g_shock_w - 2, hi + 2);
         }
     }
-
-    update_outputs_line(m, g_pill);
 }
 
 void alarm_ui_update(const ui_model_t *m)
@@ -639,8 +630,10 @@ void alarm_ui_update(const ui_model_t *m)
         update_lost(m, blink);
     } else if (mode == OV_HOT) {
         update_hot(m, blink);
-    } else if (mode == OV_BANNER && kind == ALARM_TOO_HOT) {
-        update_outputs_line(m, g_ban_line);
     }
-    /* Otherwise the banner is steady and OV_OFF is hidden: nothing to do per loop. */
+    if (mode == OV_LOST || mode == OV_HOT) {
+        update_outputs_line(m, kind, g_pill);
+    } else if (mode == OV_BANNER) {
+        update_outputs_line(m, kind, g_ban_line);
+    }
 }

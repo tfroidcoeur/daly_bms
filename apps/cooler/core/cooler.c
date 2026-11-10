@@ -55,12 +55,27 @@ static void update(cooler_t *t, uint32_t now)
         }
     }
 
-    if (cooler_cfg_validate(c) != NULL) {
+    /* Latch the end of the boot grace as soon as it is seen, whatever the source state,
+     * so a wrapping clock cannot bring it back. A first sample or a real spell (invalid
+     * config, bus off) also ends it: after a spell, no sample means STALE, not OFF. */
+    const bool cfg_bad = cooler_cfg_validate(c) != NULL;
+    if (!t->grace_over &&
+        (t->have_sample || cfg_bad || t->bus_off ||
+         age_of(now, t->boot_ms) >= c->boot_grace_ms)) {
+        t->grace_over = true;
+    }
+
+    if (cfg_bad) {
         t->src = SRC_CFG_INVALID;       /* thresholds cannot be trusted to decide */
     } else if (t->bus_off) {
         t->src = SRC_BUS_OFF;
     } else if (!t->have_sample) {
-        t->src = SRC_WAITING;
+        if (t->stale_latched || (t->grace_over && c->boot_grace_ms != 0)) {
+            t->stale_latched = true;    /* no frame ever came: only a sample clears this */
+            t->src = SRC_STALE;
+        } else {                        /* boot grace, or no grace configured: WAITING */
+            t->src = SRC_WAITING;
+        }
     } else if (t->stale_latched || age_of(now, t->last_ms) >= c->stale_ms) {
         /* Latched: once stale, only a new sample clears it. The signed age wraps
          * after 2^31 ms and would otherwise report a long-dead source as fresh. */
@@ -74,7 +89,7 @@ static void update(cooler_t *t, uint32_t now)
 
     /* Recovery hold-off: after any spell where the source was lost, outputs stay ON until
      * it has been continuously OK for clear_holdoff_ms. This stops a flapping sensor or
-     * bus from toggling the pump and fan. Plain WAITING (boot) is not a spell. */
+     * bus from toggling the pump and fan. Plain WAITING (boot grace) is not a spell. */
     if (t->src == SRC_OK) {
         if (!t->ok_run) {
             t->ok_run = true;
@@ -90,6 +105,7 @@ static void update(cooler_t *t, uint32_t now)
         }
     }
     const bool safe = t->src == SRC_OK && !t->recovering;
+    const bool grace = t->src == SRC_WAITING && !t->grace_over;   /* inside the boot grace */
 
     t->band = cur ? band_of(c, cur->motor_c) : BAND_NORMAL;
 
@@ -106,7 +122,9 @@ static void update(cooler_t *t, uint32_t now)
     const int16_t on[2]  = { c->pump_on, c->fan_on };
     const int16_t off[2] = { c->pump_off, c->fan_off };
     for (int i = 0; i < 2; i++) {
-        if (!safe || !cur) {
+        if (grace) {
+            t->auto_on[i] = false;       /* boot grace: AUTO is OFF */
+        } else if (!safe || !cur) {
             /* No trustworthy temperature: fail toward ON. Because the hysteresis state
              * is forced ON here, a reading between off and on after recovery stays ON. */
             t->auto_on[i] = true;
@@ -117,7 +135,9 @@ static void update(cooler_t *t, uint32_t now)
         }
 
         bool out;
-        if (!safe || t->band == BAND_TOO_HOT) {
+        if (grace) {
+            out = t->ovr[i] == OVR_ON;   /* manual ON still works, anything else is OFF */
+        } else if (!safe || t->band == BAND_TOO_HOT) {
             out = true;                  /* fail-safe and overheating beat everything */
         } else if (t->ovr[i] == OVR_ON) {
             out = true;
@@ -137,8 +157,9 @@ void cooler_init(cooler_t *t, const cooler_cfg_t *cfg, uint32_t now_ms)
 {
     memset(t, 0, sizeof *t);
     t->cfg = cfg;
+    t->boot_ms = now_ms;
     for (int i = 0; i < 2; i++) {
-        t->auto_on[i] = true;                /* ON until proven cool */
+        t->auto_on[i] = true;                /* update() decides: OFF in the boot grace, else ON */
         t->out[i] = true;
         t->changed_ms[i] = now_ms;
         t->ovr[i] = OVR_AUTO;
@@ -210,6 +231,7 @@ void cooler_get_status(const cooler_t *t, uint32_t now_ms, cooler_status_t *out)
     memset(out, 0, sizeof *out);
     out->src = t->src;
     out->band = t->band;
+    out->in_grace = t->src == SRC_WAITING && !t->grace_over;
     out->have_valid = cur != NULL;
     if (cur) {
         out->motor_c = cur->motor_c;
