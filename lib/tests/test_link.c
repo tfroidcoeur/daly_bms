@@ -346,7 +346,23 @@ static void test_tx_error_discards(void)
     CHECK(!link_tx_send(&g_tx, a, sizeof a - 1));   /* error drops the line */
     g_accept = 100;
     CHECK(link_tx_send(&g_tx, a, sizeof a - 1));
-    CHECK(g_wire_len == before + sizeof a - 1);
+    CHECK(g_wire_len == before + 1 + sizeof a - 1   /* resync "\n" first */);
+}
+
+static void test_tx_resync(void)
+{
+    tx_reset(&g_tx, 3);
+    const char a[] = "{\"a\":1}\n", b[] = "{\"b\":2}\n";
+    CHECK(link_tx_send(&g_tx, a, sizeof a - 1));    /* 3 bytes out, tail pending */
+    g_accept = -1;
+    link_tx_poll(&g_tx);                            /* error cuts the line */
+    g_accept = 100;
+    CHECK(link_tx_send(&g_tx, b, sizeof b - 1));
+    CHECK(g_wire_len == 3 + 1 + sizeof b - 1);
+    CHECK(memcmp(g_wire, a, 3) == 0 && g_wire[3] == '\n');
+    CHECK(memcmp(g_wire + 4, b, sizeof b - 1) == 0);
+    CHECK(link_tx_send(&g_tx, b, sizeof b - 1));    /* only once */
+    CHECK(g_wire_len == 4 + 2 * (sizeof b - 1));
 }
 
 static void test_tx_oversize(void)
@@ -357,6 +373,42 @@ static void test_tx_oversize(void)
     tx_reset(&g_tx, 100);
     CHECK(!link_tx_send(&g_tx, big, sizeof big));
     CHECK(g_wire_len == 0 && g_tx.dropped == 1);
+}
+
+static void test_pty_create_paths(void)
+{
+    char link[300], other[300];
+    const char *rt = getenv("XDG_RUNTIME_DIR");
+    snprintf(link, sizeof link, "%s/lier-test-link-%d", rt ? rt : ".", (int)getpid());
+    snprintf(other, sizeof other, "%s/lier-test-file-%d", rt ? rt : ".", (int)getpid());
+
+    /* A stale symlink is replaced. */
+    CHECK(symlink("/nonexistent", link) == 0);
+    const int m = link_pty_create(link);
+    CHECK(m >= 0);
+    char target[256];
+    const ssize_t n = readlink(link, target, sizeof target - 1);
+    CHECK(n > 0);
+    if (n > 0) {
+        target[n] = '\0';
+        CHECK(strcmp(target, "/nonexistent") != 0);
+    }
+    if (m >= 0) close(m);
+    unlink(link);
+
+    /* A regular file is refused and left alone. */
+    FILE *f = fopen(other, "w");
+    CHECK(f != NULL);
+    if (f) {
+        fputs("keep", f);
+        fclose(f);
+        CHECK(link_pty_create(other) == -1);
+        char back[8] = "";
+        f = fopen(other, "r");
+        CHECK(f && fgets(back, sizeof back, f) && strcmp(back, "keep") == 0);
+        if (f) fclose(f);
+    }
+    unlink(other);
 }
 
 int main(void)
@@ -381,7 +433,9 @@ int main(void)
         { "tx partial",    test_tx_partial },
         { "tx pending",    test_tx_pending_drops_whole },
         { "tx error",      test_tx_error_discards },
+        { "tx resync",     test_tx_resync },
         { "tx oversize",   test_tx_oversize },
+        { "pty paths",     test_pty_create_paths },
     };
 
     for (unsigned i = 0; i < sizeof tests / sizeof tests[0]; i++) {

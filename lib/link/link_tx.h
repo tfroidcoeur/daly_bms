@@ -22,6 +22,7 @@ typedef struct {
     char          tail[LINK_LINE_MAX];
     size_t        len, off;     /* pending tail is tail[off..len) */
     uint32_t      dropped;      /* lines dropped whole */
+    bool          resync;       /* a broken line went out: start the next with '\n' */
 } link_tx_t;
 
 void link_tx_init(link_tx_t *t, link_write_fn w, void *user);
