@@ -1,5 +1,7 @@
 # Documentation
 
+How the boards fit together on the winch, and why: [architecture.md](architecture.md).
+
 This repository holds two apps. Each has its own folder here. Notes that apply
 to both are in `common/`.
 
