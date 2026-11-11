@@ -87,13 +87,6 @@ static void test_bms_line(void)
     CHECK_EQ(d.pack[1].cell_mv[5], 3333);
 }
 
-/*
- * Every set 0x98 bit costs ~53 bytes of JSON, so all 56 bits on all three
- * packs (~12 KB) cannot fit SNAPSHOT_JSON_MAX. Three full alarm bytes per pack
- * (24 bits, the most that fits) is the worst case the link can carry.
- */
-#define WORST_ALARM_BYTES 3
-
 static void test_bms_worst_case_fits(void)
 {
     static system_model_t m;
@@ -115,7 +108,7 @@ static void test_bms_worst_case_fits(void)
         for (unsigned c = 0; c < BMS_MAX_CELLS; c++) p->cell_mv[c] = 3456;
         for (unsigned t = 0; t < BMS_MAX_TEMPS; t++) p->temp_c[t] = -12;
         p->balance_bits = ~(uint64_t)0;
-        memset(p->alarms, 0xFF, WORST_ALARM_BYTES);
+        memset(p->alarms, 0xFF, sizeof p->alarms);
         p->alarm_active = true;
     }
     w.count = WARN_MAX;
@@ -131,6 +124,8 @@ static void test_bms_worst_case_fits(void)
                                      sizeof line);
     CHECK(n > 0);
     CHECK(n <= LINK_LINE_MAX);
+    CHECK(strstr(line, "faults_dropped") != NULL);
+    printf("  worst-case line: %lu bytes\n", (unsigned long)n);
 
     link_line_t l;
     link_line_init(&l, asm_buf, sizeof asm_buf);
@@ -156,24 +151,6 @@ static void test_bms_worst_case_fits(void)
     CHECK_EQ(l.dropped, 0);
     system_model_t d;
     CHECK(got && bms_decode_line(got, &d, NULL));
-}
-
-/* All 56 alarm bits on every pack overflow the snapshot: the encoder must
- * fail cleanly (0), never truncate. */
-static void test_all_alarm_bits_fail_cleanly(void)
-{
-    static system_model_t m;
-    static warning_set_t w;
-    static char line[LINK_LINE_MAX + 64];
-
-    read_fixture("normal.json");
-    CHECK(bms_decode_snapshot(g_file, &m, NULL));
-    for (unsigned i = 0; i < BMS_PACK_COUNT; i++) {
-        memset(m.pack[i].alarms, 0xFF, sizeof m.pack[i].alarms);
-        m.pack[i].alarm_active = true;
-    }
-    warnings_evaluate(&m, &w);
-    CHECK_EQ(bms_link_encode(&m, &w, &g_meta, 1, line, sizeof line), 0);
 }
 
 static void test_decode_rejects(void)
@@ -217,7 +194,6 @@ int main(void)
         { "offline pack bare",     test_offline_pack_bare },
         { "bms line",              test_bms_line },
         { "worst case fits",       test_bms_worst_case_fits },
-        { "all alarm bits",        test_all_alarm_bits_fail_cleanly },
         { "decode rejects",        test_decode_rejects },
     };
     for (unsigned i = 0; i < sizeof tests / sizeof tests[0]; i++) {

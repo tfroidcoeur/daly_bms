@@ -207,16 +207,22 @@ static void put_balancing(out_t *o, const bms_pack_t *p)
     put(o, "]");
 }
 
-/* Every set 0x98 bit in wire order, each with its own text. */
-static void put_faults(out_t *o, const bms_pack_t *p)
+/* Set 0x98 bits in wire order, each with its own text, at most
+ * SNAPSHOT_FAULTS_MAX of them. Returns how many set bits were left out. */
+static unsigned put_faults(out_t *o, const bms_pack_t *p)
 {
     unsigned listed = 0;
+    unsigned dropped = 0;
     char text[64];
 
     put(o, "[");
     for (unsigned byte = 0; byte < BMS_ALARM_BYTES; byte++) {
         for (unsigned bit = 0; bit < 8; bit++) {
             if (!((p->alarms[byte] >> bit) & 1u)) {
+                continue;
+            }
+            if (listed >= SNAPSHOT_FAULTS_MAX) {
+                dropped++;
                 continue;
             }
             const uint8_t pos = (uint8_t)(byte * 8 + bit);
@@ -232,6 +238,7 @@ static void put_faults(out_t *o, const bms_pack_t *p)
         }
     }
     put(o, "]");
+    return dropped;
 }
 
 static void put_pack(out_t *o, const bms_pack_t *p)
@@ -286,7 +293,11 @@ static void put_pack(out_t *o, const bms_pack_t *p)
     put(o, ",\"balancing\":");
     put_balancing(o, p);
     put(o, ",\"faults\":");
-    put_faults(o, p);
+    const unsigned dropped = put_faults(o, p);
+    if (dropped > 0) {
+        put(o, ",\"faults_dropped\":");
+        put_int(o, dropped);
+    }
     put(o, "}");
 }
 

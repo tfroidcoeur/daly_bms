@@ -34,6 +34,10 @@ Constants live in `lib/link/link_proto.h`; the line assembler is
 
 - `LINK_LINE_MAX` = `SNAPSHOT_JSON_MAX + 64` = 8256 bytes. A longer line is
   discarded and counted in `link_line_t.dropped`.
+- The `bms` line is bounded by listing at most `SNAPSHOT_FAULTS_MAX` (24) faults
+  per pack; the rest are counted in the pack's `faults_dropped`. The worst-case
+  line (3 packs of 48 cells and 16 temperatures, all fault bits, all warnings)
+  is about 7443 bytes (measured), about 646 ms at 115200 baud (10 bits per byte).
 - `LINK_LOST_MS` 3000: no line from a node for this long and the CM5 counts
   it as gone.
 - `LINK_CMD_TIMEOUT_MS` 2000: a `cmd` without its `rep` is reported as failed.

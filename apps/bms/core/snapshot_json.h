@@ -23,8 +23,14 @@
 #define SNAPSHOT_REQ_LEN     16      /* lowercase hex characters */
 #define SNAPSHOT_TEXT_MAX    64
 
-/* Comfortably over the worst case: three 48-cell packs, every fault bit set,
- * twelve warnings. */
+/* At most this many faults are listed per pack (lowest pos first). Any more are
+ * counted in the pack's "faults_dropped" field, present only when non-zero.
+ * Each listed fault is up to ~60 bytes, so the cap is what keeps the worst case
+ * (three 48-cell, 16-temperature packs, WARN_MAX warnings, every fault bit set)
+ * under SNAPSHOT_JSON_MAX; without it that case is ~12 KB. */
+#define SNAPSHOT_FAULTS_MAX  24
+
+/* The worst case above measures about 7.4 KB, so this leaves ~0.7 KB spare. */
 #define SNAPSHOT_JSON_MAX    8192
 
 typedef struct {
