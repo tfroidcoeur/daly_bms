@@ -52,6 +52,7 @@ typedef struct {
     uint32_t last_input_ms;
     uint32_t next_cmd_id;
     uint32_t hb_seq;
+    uint32_t boot_ms;           /* dash_init time; boot grace runs LINK_LOST_MS from here */
 } dash_state_t;
 
 void dash_init(dash_state_t *d, uint32_t now_ms);

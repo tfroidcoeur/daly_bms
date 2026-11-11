@@ -42,6 +42,7 @@ void dash_init(dash_state_t *d, uint32_t now_ms)
     d->view = DASH_VIEW_BANK;
     d->last_input_ms = now_ms;
     d->next_cmd_id = 1;
+    d->boot_ms = now_ms;
 }
 
 static void on_hello(dash_link_t *l, const char *line)
@@ -102,9 +103,9 @@ void dash_tick(dash_state_t *d, uint32_t now_ms)
 {
     for (int i = 0; i < DASH_LINK_COUNT; i++) {
         dash_link_t *l = &d->link[i];
-        if (l->up && age_of(now_ms, l->last_rx_ms) > LINK_LOST_MS) l->up = false;
+        if (l->up && age_of(now_ms, l->last_rx_ms) >= LINK_LOST_MS) l->up = false;
     }
-    if (!d->link[DASH_LINK_BMS].up || age_of(now_ms, d->bms_rx_ms) > LINK_LOST_MS)
+    if (!d->link[DASH_LINK_BMS].up || age_of(now_ms, d->bms_rx_ms) >= LINK_LOST_MS)
         d->have_bms = false;
 
     for (int i = 0; i < 2; i++) {
@@ -113,8 +114,9 @@ void dash_tick(dash_state_t *d, uint32_t now_ms)
         const uint32_t since = age_of(now_ms, c->st_rx_ms);
 
         if (!c->have_st) {
+            /* boot grace: no alarm until the first cool line or LINK_LOST_MS */
             waiting_status(&c->disp);
-            if (!up) c->disp.src = SRC_STALE;
+            c->disp.in_grace = age_of(now_ms, d->boot_ms) < LINK_LOST_MS;
         } else {
             c->disp = c->st;
             c->disp.sample_age_ms = age_add(c->st.sample_age_ms, since);

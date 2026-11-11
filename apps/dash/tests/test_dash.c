@@ -134,9 +134,10 @@ static void test_gauge_tap_acks_first(void)
     CHECK(!d.cool[0].detail);
     dash_input(&d, DASH_IN_TAP_LEFT, 300);
     CHECK(d.cool[0].detail);
-    /* the other side has no alarm of its own to ack: its tap opens detail */
+    /* the right side is in boot grace with no alarm: its tap opens detail */
+    CHECK_EQ(alarm_state_kind(&d.cool[1].alarm), ALARM_NONE);
     dash_input(&d, DASH_IN_TAP_RIGHT, 400);
-    CHECK(d.cool[1].alarm.kind != ALARM_NONE ? !d.cool[1].detail : d.cool[1].detail);
+    CHECK(d.cool[1].detail);
 }
 
 static void test_cool_link_lost(void)
@@ -150,12 +151,46 @@ static void test_cool_link_lost(void)
     CHECK(d.link[DASH_LINK_COOL_L].up);
     CHECK_EQ(dash_cool_status(&d, 0)->src, SRC_OK);
     CHECK_EQ(dash_cool_status(&d, 0)->sample_age_ms, 100);
-    dash_tick(&d, 1000 + LINK_LOST_MS);
+    dash_tick(&d, 1000 + LINK_LOST_MS - 1);
     CHECK(d.link[DASH_LINK_COOL_L].up);
-    dash_tick(&d, 1000 + LINK_LOST_MS + 1);
+    dash_tick(&d, 1000 + LINK_LOST_MS);
     CHECK(!d.link[DASH_LINK_COOL_L].up);
     CHECK_EQ(dash_cool_status(&d, 0)->src, SRC_STALE);
     CHECK_EQ(alarm_state_kind(&d.cool[0].alarm), ALARM_NO_DATA);
+}
+
+static void test_boot_grace(void)
+{
+    dash_state_t d;
+    dash_init(&d, 0);
+    dash_tick(&d, 0);
+    CHECK_EQ(alarm_state_kind(&d.cool[0].alarm), ALARM_NONE);
+    CHECK_EQ(alarm_state_kind(&d.cool[1].alarm), ALARM_NONE);
+    dash_tick(&d, 2000);
+    CHECK_EQ(alarm_state_kind(&d.cool[0].alarm), ALARM_NONE);
+    dash_on_line(&d, DASH_LINK_COOL_L, HELLO_L, 2500);   /* hello alone does not end it early */
+    dash_tick(&d, 2600);
+    CHECK_EQ(alarm_state_kind(&d.cool[0].alarm), ALARM_NONE);
+    dash_tick(&d, LINK_LOST_MS + 1);
+    CHECK_EQ(alarm_state_kind(&d.cool[0].alarm), ALARM_NO_DATA);
+    CHECK_EQ(alarm_state_kind(&d.cool[1].alarm), ALARM_NO_DATA);
+}
+
+static void test_healthy_link_no_alarm(void)
+{
+    char line[512];
+    dash_state_t d;
+    dash_init(&d, 0);
+    cool_line(line, sizeof line, SRC_OK, BAND_NORMAL);
+    dash_on_line(&d, DASH_LINK_COOL_L, HELLO_L, 0);
+    int bad = 0;
+    for (uint32_t t = 0; t <= 10000; t += 250) {
+        dash_on_line(&d, DASH_LINK_COOL_L, line, t);
+        dash_tick(&d, t);
+        if (alarm_state_kind(&d.cool[0].alarm) != ALARM_NONE) bad++;
+    }
+    CHECK_EQ(bad, 0);
+    CHECK(d.link[DASH_LINK_COOL_L].up);
 }
 
 static void test_cool_reconnect_cfg(void)
@@ -258,6 +293,8 @@ int main(void)
         { "detail timeout",     test_detail_timeout },
         { "gauge tap acks",     test_gauge_tap_acks_first },
         { "cool link lost",     test_cool_link_lost },
+        { "boot grace",         test_boot_grace },
+        { "healthy no alarm",   test_healthy_link_no_alarm },
         { "cool reconnect cfg", test_cool_reconnect_cfg },
         { "bad version",        test_bad_version },
         { "wrong link, garbage", test_wrong_link_and_garbage },
