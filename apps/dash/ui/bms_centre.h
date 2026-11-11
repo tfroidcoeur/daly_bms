@@ -18,4 +18,8 @@ bms_centre_t *bms_centre_create(lv_obj_t *parent);
 void          bms_centre_update(bms_centre_t *c, const dash_state_t *d, uint32_t now_ms);
 const char   *bms_centre_title(const bms_centre_t *c);
 
+/* The pack detail's cell plot, and the full-height track of bar `i` of `n` (n >= 1) in it. */
+lv_obj_t *bms_centre_plot(const bms_centre_t *c);
+void      bms_centre_cell_bar(const lv_area_t *plot, int n, int i, lv_area_t *bar);
+
 #endif /* BMS_CENTRE_H */

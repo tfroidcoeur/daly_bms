@@ -93,6 +93,36 @@ static void set_color(lv_obj_t *l, lv_color_t c)
     }
 }
 
+/* Local-style setters always invalidate: only touch what changed. */
+static void set_bg_color(lv_obj_t *o, lv_color_t c)
+{
+    if (!lv_color_eq(lv_obj_get_style_bg_color(o, 0), c)) {
+        lv_obj_set_style_bg_color(o, c, 0);
+    }
+}
+
+static void set_bg_opa(lv_obj_t *o, lv_opa_t opa)
+{
+    if (lv_obj_get_style_bg_opa(o, 0) != opa) {
+        lv_obj_set_style_bg_opa(o, opa, 0);
+    }
+}
+
+static void set_border_color(lv_obj_t *o, lv_color_t c)
+{
+    if (!lv_color_eq(lv_obj_get_style_border_color(o, 0), c)) {
+        lv_obj_set_style_border_color(o, c, 0);
+    }
+}
+
+static void align(lv_obj_t *o, lv_align_t a, int32_t x, int32_t y)
+{
+    if (lv_obj_get_style_align(o, 0) != a || lv_obj_get_style_x(o, 0) != x ||
+        lv_obj_get_style_y(o, 0) != y) {
+        lv_obj_align(o, a, x, y);
+    }
+}
+
 static void show(lv_obj_t *o, bool on)
 {
     if (on == lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
@@ -190,6 +220,24 @@ static void main_create(bms_centre_t *c)
 
 /* ------------------------------------------------------------------ create: pack detail */
 
+#define PLOT_NUM_H 18    /* the cell numbers under the bars */
+
+static int32_t plot_dot_d(const lv_area_t *plot, int n)
+{
+    return LV_MAX(6, lv_area_get_width(plot) / n / 3);
+}
+
+void bms_centre_cell_bar(const lv_area_t *plot, int n, int i, lv_area_t *bar)
+{
+    const int32_t W = lv_area_get_width(plot);
+    const int32_t pitch = W / n;
+    const int32_t bwid = LV_MAX(2, pitch * 7 / 10);
+    bar->x1 = plot->x1 + (W - pitch * n) / 2 + (pitch - bwid) / 2 + i * pitch;
+    bar->x2 = bar->x1 + bwid - 1;
+    bar->y1 = plot->y1;
+    bar->y2 = plot->y2 - PLOT_NUM_H - plot_dot_d(plot, n) - 8;
+}
+
 static void plot_draw_cb(lv_event_t *e)
 {
     const bms_centre_t *c = lv_event_get_user_data(e);
@@ -208,14 +256,14 @@ static void plot_draw_cb(lv_event_t *e)
     }
     const bool flat = c->cell_mv[imin] == c->cell_mv[imax];
 
-    const int32_t W = lv_area_get_width(&a), H = lv_area_get_height(&a);
-    const int32_t num_h = 18, dot_d = LV_MAX(6, W / n / 3);
-    const int32_t bar_top = a.y1, bar_bot = a.y2 - num_h - dot_d - 8;
+    const int32_t num_h = PLOT_NUM_H, dot_d = plot_dot_d(&a, n);
+    lv_area_t first;
+    bms_centre_cell_bar(&a, n, 0, &first);
+    const int32_t bar_top = first.y1, bar_bot = first.y2;
     const int32_t bh = bar_bot - bar_top;
-    const int32_t pitch = W / n;
-    const int32_t bwid = LV_MAX(2, pitch * 7 / 10);
-    const int32_t x0 = a.x1 + (W - pitch * n) / 2 + (pitch - bwid) / 2;
-    (void)H;
+    const int32_t pitch = lv_area_get_width(&a) / n;
+    const int32_t bwid = lv_area_get_width(&first);
+    const int32_t x0 = first.x1;
 
     lv_draw_rect_dsc_t r;
     lv_draw_rect_dsc_init(&r);
@@ -472,10 +520,10 @@ static void main_update(bms_centre_t *c, const dash_state_t *d, int pack)
     const int32_t w = c->w, ey = c->h * 73 / 100;
     if (pack < 0) {
         const bms_summary_t s = bms_model_summary(&d->bms);
-        lv_obj_align(c->ex_cap[0], LV_ALIGN_TOP_MID, -w / 4, ey);
-        lv_obj_align(c->ex_val[0], LV_ALIGN_TOP_MID, -w / 4, ey + 20);
-        lv_obj_align(c->ex_cap[1], LV_ALIGN_TOP_MID, w / 4, ey);
-        lv_obj_align(c->ex_val[1], LV_ALIGN_TOP_MID, w / 4, ey + 20);
+        align(c->ex_cap[0], LV_ALIGN_TOP_MID, -w / 4, ey);
+        align(c->ex_val[0], LV_ALIGN_TOP_MID, -w / 4, ey + 20);
+        align(c->ex_cap[1], LV_ALIGN_TOP_MID, w / 4, ey);
+        align(c->ex_val[1], LV_ALIGN_TOP_MID, w / 4, ey + 20);
         set_text(c->ex_cap[0], "ONLINE");
         snprintf(buf, sizeof buf, "%u / %d", s.online_count, BMS_PACK_COUNT);
         set_text(c->ex_val[0], buf);
@@ -491,8 +539,8 @@ static void main_update(bms_centre_t *c, const dash_state_t *d, int pack)
 
     const bms_pack_t *p = &d->bms.pack[pack];
     for (int i = 0; i < 2; i++) {
-        lv_obj_align(c->ex_cap[i], LV_ALIGN_TOP_MID, (i - 1) * w / 3, ey);
-        lv_obj_align(c->ex_val[i], LV_ALIGN_TOP_MID, (i - 1) * w / 3, ey + 20);
+        align(c->ex_cap[i], LV_ALIGN_TOP_MID, (i - 1) * w / 3, ey);
+        align(c->ex_val[i], LV_ALIGN_TOP_MID, (i - 1) * w / 3, ey + 20);
     }
     set_text(c->ex_cap[0], "SPREAD");
     if (p->cell_max_mv > 0) {
@@ -592,8 +640,8 @@ static void bank_update(bms_centre_t *c, const dash_state_t *d)
             lv_obj_set_y(s->fill, sh - fh);
         }
         const lv_color_t col = soc_color(soc);
-        lv_obj_set_style_bg_color(s->fill, col, 0);
-        lv_obj_set_style_border_color(s->fill, col, 0);
+        set_bg_color(s->fill, col);
+        set_border_color(s->fill, col);
         show(s->fill, fh > 0);
         if (!on) {
             continue;
@@ -636,10 +684,8 @@ static void warn_update(bms_centre_t *c, const dash_state_t *d)
 
     const bool alarm = warnings_any_alarm(&ws);
     const lv_color_t bg = alarm ? UI_COL_TOO_HOT : n > 0 ? lv_color_hex(0x3A2E08) : UI_COL_TRACK;
-    if (!lv_color_eq(lv_obj_get_style_bg_color(c->warn, 0), bg)) {
-        lv_obj_set_style_bg_color(c->warn, bg, 0);
-    }
-    lv_obj_set_style_bg_opa(c->warn, alarm ? (lv_opa_t)230 : (lv_opa_t)200, 0);
+    set_bg_color(c->warn, bg);
+    set_bg_opa(c->warn, alarm ? (lv_opa_t)230 : (lv_opa_t)200);
 
     char buf[64], line[80];
     for (int i = 0; i < WARN_LINES; i++) {
@@ -673,9 +719,7 @@ void bms_centre_update(bms_centre_t *c, const dash_state_t *d, uint32_t now_ms)
     set_text(c->title, title);
     for (int i = 0; i < DASH_VIEW_COUNT; i++) {
         const lv_color_t dc = i == (int)d->view ? UI_COL_TEXT : UI_COL_TRACK;
-        if (!lv_color_eq(lv_obj_get_style_bg_color(c->dots[i], 0), dc)) {
-            lv_obj_set_style_bg_color(c->dots[i], dc, 0);
-        }
+        set_bg_color(c->dots[i], dc);
     }
 
     /* what the battery shows */
@@ -722,6 +766,11 @@ void bms_centre_update(bms_centre_t *c, const dash_state_t *d, uint32_t now_ms)
     if (d->have_bms && !d->bms_detail) {
         warn_update(c, d);
     }
+}
+
+lv_obj_t *bms_centre_plot(const bms_centre_t *c)
+{
+    return c->plot;
 }
 
 const char *bms_centre_title(const bms_centre_t *c)

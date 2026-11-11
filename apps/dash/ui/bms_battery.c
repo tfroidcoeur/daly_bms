@@ -220,7 +220,8 @@ static void apply(bms_battery_t *b)
     } else {
         lv_obj_add_flag(b->edge, LV_OBJ_FLAG_HIDDEN);
     }
-    breath_enable(b, b->online && b->charging && b->fill_px > 0);
+    /* breathe only while the edge shows */
+    breath_enable(b, b->online && b->charging && b->fill_px > 0 && b->fill_px < h);
 
     lv_obj_set_style_border_opa(b->body, b->online ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(b->cap, b->online ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
