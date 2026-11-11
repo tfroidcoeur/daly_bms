@@ -10,6 +10,7 @@
  */
 #include <signal.h>
 #include <stdio.h>
+#include <errno.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -21,6 +22,7 @@
 #include "link_node.h"
 #include "link_proto.h"
 #include "link_tty.h"
+#include "link_tx.h"
 #include "poller.h"
 #include "sim_can.h"
 #include "warnings.h"
@@ -35,19 +37,30 @@ static void sleep_ms(int ms)
     nanosleep(&ts, NULL);
 }
 
+static link_tx_t   g_tx;                   /* ~8 KB */
 static link_node_t g_node;                 /* ~4.8 KB: never on the stack */
 static int         g_link_fd = -1;
 static char        g_out[LINK_LINE_MAX + 1];   /* the bms line is ~8 KB */
 static char        g_inbuf[LINK_LINE_MAX + 1];
 
-/* A failed write (EAGAIN, EIO: nobody attached) drops the line silently. */
+static int tty_write(void *user, const char *buf, size_t n)
+{
+    (void)user;
+    if (g_link_fd < 0) {
+        return -1;
+    }
+    const ssize_t r = write(g_link_fd, buf, n);
+    if (r >= 0) {
+        return (int)r;
+    }
+    return (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) ? 0 : -1;
+}
+
+/* link_node's writer: fire-and-forget through the line-atomic sender. */
 static void link_write(void *user, const char *buf, size_t n)
 {
     (void)user;
-    if (g_link_fd >= 0) {
-        ssize_t r = write(g_link_fd, buf, n);
-        (void)r;
-    }
+    (void)link_tx_send(&g_tx, buf, n);
 }
 
 static void link_poll(link_line_t *ll, uint32_t now)
@@ -115,6 +128,7 @@ int main(int argc, char **argv)
     g_node.fw = "sim";
     g_node.write = link_write;
     g_node.user = NULL;
+    link_tx_init(&g_tx, tty_write, NULL);
     link_node_init(&g_node, t0);
 
     link_line_t ll;
@@ -138,6 +152,7 @@ int main(int argc, char **argv)
             poller_on_frame(&poller, id, data, len, now);
         }
 
+        link_tx_poll(&g_tx);
         link_poll(&ll, now);
         (void)link_node_hello_due(&g_node, now);
 
@@ -148,7 +163,7 @@ int main(int argc, char **argv)
             const snapshot_meta_t meta = { .req = NULL, .fw = "sim", .uptime_s = now / 1000 };
             const size_t n = bms_link_encode(&model, &warn, &meta, seq++, g_out, sizeof g_out);
             if (n) {
-                link_write(NULL, g_out, n);
+                (void)link_tx_send(&g_tx, g_out, n);
             }
         }
         sleep_ms(2);

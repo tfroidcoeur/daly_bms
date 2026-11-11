@@ -29,6 +29,7 @@ Constants live in `lib/link/link_proto.h`; the line assembler is
 - Booleans are 0 or 1. Ages that `cooler_status_t` holds as `UINT32_MAX` are
   written as -1.
 - Field order is fixed, as in the table, so tests can compare whole lines.
+- Senders never split a line; a line that does not fit behind a pending one is dropped whole.
 
 ## Limits and timeouts
 

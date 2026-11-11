@@ -10,6 +10,7 @@
 #include "link_line.h"
 #include "link_proto.h"
 #include "link_tty.h"
+#include "link_tx.h"
 
 int g_fail, g_checks;
 
@@ -272,6 +273,92 @@ static void test_pty_line(void)
     unlink(path);
 }
 
+/* Mock writer: g_accept is the byte budget left, spent across calls; negative means error. */
+static char g_wire[2 * LINK_LINE_MAX];
+static size_t g_wire_len;
+static int g_accept;
+
+static int mock_write(void *user, const char *buf, size_t len)
+{
+    (void)user;
+    if (g_accept < 0) {
+        return -1;
+    }
+    size_t n = len < (size_t)g_accept ? len : (size_t)g_accept;
+    memcpy(g_wire + g_wire_len, buf, n);
+    g_wire_len += n;
+    g_accept -= (int)n;
+    return (int)n;
+}
+
+static void tx_reset(link_tx_t *t, int accept)
+{
+    g_wire_len = 0;
+    g_accept = accept;
+    link_tx_init(t, mock_write, NULL);
+}
+
+static link_tx_t g_tx;
+
+static void test_tx_partial(void)
+{
+    tx_reset(&g_tx, 4);
+    const char line[] = "{\"t\":\"hb\",\"seq\":12345}\n";
+    const size_t n = sizeof line - 1;
+    CHECK(link_tx_send(&g_tx, line, n));
+    CHECK(g_wire_len == 4);
+    for (int i = 0; i < 20; i++) {
+        g_accept = 4;
+        link_tx_poll(&g_tx);
+    }
+    CHECK(g_wire_len == n && memcmp(g_wire, line, n) == 0);
+    CHECK(g_tx.dropped == 0);
+}
+
+static void test_tx_pending_drops_whole(void)
+{
+    tx_reset(&g_tx, 3);
+    const char a[] = "{\"a\":1}\n", b[] = "{\"b\":2}\n";
+    CHECK(link_tx_send(&g_tx, a, sizeof a - 1));
+    g_accept = 3;
+    CHECK(!link_tx_send(&g_tx, b, sizeof b - 1));   /* poll accepts 3 more only */
+    CHECK(g_tx.dropped == 1);
+    g_accept = 100;
+    link_tx_poll(&g_tx);
+    CHECK(g_wire_len == sizeof a - 1 && memcmp(g_wire, a, sizeof a - 1) == 0);
+    CHECK(link_tx_send(&g_tx, b, sizeof b - 1));    /* aligned again */
+    CHECK(g_wire_len == sizeof a + sizeof b - 2);
+    CHECK(memcmp(g_wire + sizeof a - 1, b, sizeof b - 1) == 0);
+}
+
+static void test_tx_error_discards(void)
+{
+    tx_reset(&g_tx, 3);
+    const char a[] = "{\"a\":1}\n";
+    CHECK(link_tx_send(&g_tx, a, sizeof a - 1));    /* tail pending */
+    g_accept = -1;
+    link_tx_poll(&g_tx);                            /* error: tail discarded */
+    g_accept = 100;
+    const size_t before = g_wire_len;
+    link_tx_poll(&g_tx);
+    CHECK(g_wire_len == before);                    /* nothing left to flush */
+    g_accept = -1;
+    CHECK(!link_tx_send(&g_tx, a, sizeof a - 1));   /* error drops the line */
+    g_accept = 100;
+    CHECK(link_tx_send(&g_tx, a, sizeof a - 1));
+    CHECK(g_wire_len == before + sizeof a - 1);
+}
+
+static void test_tx_oversize(void)
+{
+    static char big[LINK_LINE_MAX + 1];
+    memset(big, 'x', sizeof big);
+    big[sizeof big - 1] = '\n';
+    tx_reset(&g_tx, 100);
+    CHECK(!link_tx_send(&g_tx, big, sizeof big));
+    CHECK(g_wire_len == 0 && g_tx.dropped == 1);
+}
+
 int main(void)
 {
     static const struct { const char *name; void (*fn)(void); } tests[] = {
@@ -291,6 +378,10 @@ int main(void)
         { "lj escapes",    test_lj_escapes_read },
         { "lj int limits", test_lj_int_limits },
         { "pty line",      test_pty_line },
+        { "tx partial",    test_tx_partial },
+        { "tx pending",    test_tx_pending_drops_whole },
+        { "tx error",      test_tx_error_discards },
+        { "tx oversize",   test_tx_oversize },
     };
 
     for (unsigned i = 0; i < sizeof tests / sizeof tests[0]; i++) {

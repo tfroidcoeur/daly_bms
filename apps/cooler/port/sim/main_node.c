@@ -7,7 +7,7 @@
  * stdin is the console, as in sim_cooler. Every 250 ms a `cool` line is
  * written to the link; `hello` and `cfg` go out when due and after any cfg
  * change. Lines from the link go to link_node_on_line. Nothing here waits for
- * the other end of the pty.
+ * the other end of the pty; a line is never cut (link_tx).
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -27,6 +27,7 @@
 #include "link_node.h"
 #include "link_proto.h"
 #include "link_tty.h"
+#include "link_tx.h"
 #include "sevcon_tpdo.h"
 
 static volatile sig_atomic_t g_stop;
@@ -43,6 +44,7 @@ static cooler_cfg_t    g_cfg;
 static cooler_t        g_cooler;
 static cooler_status_t g_st;
 static can_link_t      g_can;
+static link_tx_t       g_tx;            /* ~8 KB */
 static link_node_t     g_node;          /* ~4.8 KB: never on the stack */
 static int             g_link_fd = -1;
 static bool            g_cfg_dirty = true;   /* send cfg right after the first hello */
@@ -75,14 +77,24 @@ static cooler_cmd_ctx_t g_cmd_ctx = {
 static const cmd_t *g_cmds;
 static size_t       g_ncmds;
 
-/* A failed write (EAGAIN, EIO: nobody attached) drops the line silently. */
+static int tty_write(void *user, const char *buf, size_t n)
+{
+    (void)user;
+    if (g_link_fd < 0) {
+        return -1;
+    }
+    const ssize_t r = write(g_link_fd, buf, n);
+    if (r >= 0) {
+        return (int)r;
+    }
+    return (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) ? 0 : -1;
+}
+
+/* link_node's writer: fire-and-forget through the line-atomic sender. */
 static void link_write(void *user, const char *buf, size_t n)
 {
     (void)user;
-    if (g_link_fd >= 0) {
-        ssize_t r = write(g_link_fd, buf, n);
-        (void)r;
-    }
+    (void)link_tx_send(&g_tx, buf, n);
 }
 
 static bool g_stdin_open = true;
@@ -223,6 +235,7 @@ int main(int argc, char **argv)
     g_node.fw = "sim";
     g_node.write = link_write;
     g_node.user = NULL;
+    link_tx_init(&g_tx, tty_write, NULL);
     link_node_init(&g_node, t0);
 
     printf("sim_cooler_node: %s, link %s, side %s; console on stdin\n", ifname, link_path, side);
@@ -247,6 +260,7 @@ int main(int argc, char **argv)
         }
 
         console_poll();
+        link_tx_poll(&g_tx);
         link_poll(now);
 
         cooler_tick(&g_cooler, now);
@@ -256,17 +270,16 @@ int main(int argc, char **argv)
             g_cfg_dirty = true;
         }
         if (g_cfg_dirty) {
-            g_cfg_dirty = false;
             const size_t n = cooler_link_encode_cfg(&g_cfg, out, sizeof out);
-            if (n) {
-                link_write(NULL, out, n);
+            if (n && link_tx_send(&g_tx, out, n)) {
+                g_cfg_dirty = false;
             }
         }
         if ((uint32_t)(now - last_cool) >= LINK_COOL_PERIOD_MS) {
             last_cool = now;
             const size_t n = cooler_link_encode_status(&g_st, seq++, out, sizeof out);
             if (n) {
-                link_write(NULL, out, n);
+                (void)link_tx_send(&g_tx, out, n);
             }
         }
         sleep_ms(5);

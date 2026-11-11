@@ -35,6 +35,7 @@ add_library(lier_common STATIC
     lib/link/link_line.c
     lib/link/link_json.c
     lib/link/link_node.c
+    lib/link/link_tx.c
 )
 target_include_directories(lier_common PUBLIC lib/can lib/input lib/console lib/link)
 
