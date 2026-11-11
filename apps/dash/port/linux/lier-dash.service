@@ -1,0 +1,18 @@
+[Unit]
+Description=Lier CM5 dashboard
+After=systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=lier-dash
+Group=lier-dash
+SupplementaryGroups=video input dialout
+EnvironmentFile=/etc/lier-dash.conf
+ExecStart=/usr/local/bin/lier-dash $LIER_DASH_ARGS
+Restart=always
+RestartSec=1
+TimeoutStopSec=5
+StandardInput=null
+
+[Install]
+WantedBy=multi-user.target

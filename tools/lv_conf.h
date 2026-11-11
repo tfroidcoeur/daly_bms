@@ -1352,8 +1352,12 @@
 
 #endif
 
-/** Driver for /dev/dri/card */
+/** Driver for /dev/dri/card. Only the CM5 port (DASH_LINUX, LIER_LV_LINUX) turns it on. */
+#ifdef LIER_LV_LINUX
+#define LV_USE_LINUX_DRM        1
+#else
 #define LV_USE_LINUX_DRM        0
+#endif
 
 #if LV_USE_LINUX_DRM
 
@@ -1375,8 +1379,12 @@
 
 #endif /*LV_USE_LOVYAN_GFX*/
 
-/** Driver for evdev input devices */
+/** Driver for evdev input devices. Only the CM5 port (LIER_LV_LINUX) turns it on. */
+#ifdef LIER_LV_LINUX
+#define LV_USE_EVDEV    1
+#else
 #define LV_USE_EVDEV    0
+#endif
 
 /** Driver for libinput input devices */
 #define LV_USE_LIBINPUT    0

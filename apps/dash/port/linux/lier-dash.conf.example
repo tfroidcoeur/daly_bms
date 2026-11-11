@@ -1,0 +1,4 @@
+# Copy to /etc/lier-dash.conf. Arguments of lier-dash; the card number of the
+# panel's DRM device varies (ls /dev/dri, the CM5 often has the display on card1).
+# Use the /dev/input/by-id/ name of the USB touch panel.
+LIER_DASH_ARGS="--drm /dev/dri/card1 --touch /dev/input/by-id/usb-TOUCH-event-if00 --bms /dev/ttyAMA0 --cool-l /dev/ttyAMA2 --cool-r /dev/ttyAMA4"

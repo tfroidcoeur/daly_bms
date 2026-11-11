@@ -14,6 +14,9 @@ static int make_raw(int fd, int baud_flag)
         return -1;
     }
     cfmakeraw(&t);
+    /* cfmakeraw gives 8 data bits, no parity; one stop bit and no flow control
+     * it leaves as found. */
+    t.c_cflag &= ~(tcflag_t)(CSTOPB | CRTSCTS);
     t.c_cflag |= CLOCAL | CREAD;
     t.c_cc[VMIN] = 0;
     t.c_cc[VTIME] = 0;

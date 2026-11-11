@@ -243,7 +243,15 @@ if(NOT SDL2_FOUND)
     endif()
 endif()
 
-if(SDL2_FOUND)
+# ---------------------------------------------------------------- LVGL + dashboard screen
+# Shared by the SDL simulators and the CM5 Linux port.
+option(DASH_LINUX "Build lier-dash, the CM5 DRM/KMS + evdev dashboard (needs libdrm-dev)" OFF)
+if(DASH_LINUX)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
+endif()
+
+if(SDL2_FOUND OR DASH_LINUX)
     include(FetchContent)
     FetchContent_Declare(lvgl
         GIT_REPOSITORY https://github.com/lvgl/lvgl.git
@@ -257,6 +265,43 @@ if(SDL2_FOUND)
         CACHE STRING "" FORCE)
     FetchContent_MakeAvailable(lvgl)
 
+    if(DASH_LINUX)
+        # lv_conf.h switches the DRM and evdev drivers on for this define; every
+        # consumer of lvgl must see it, so it is PUBLIC.
+        target_compile_definitions(lvgl PUBLIC LIER_LV_LINUX)
+        target_link_libraries(lvgl PUBLIC PkgConfig::DRM)
+    endif()
+
+    set(COOLER_UI_SOURCES
+        apps/cooler/ui/ui_cooler.c
+        apps/cooler/ui/gauge.c
+        apps/cooler/ui/status_row.c
+        apps/cooler/ui/page_detail.c
+        apps/cooler/ui/alarm_ui.c
+        apps/cooler/ui/fonts/font_cooler_digits_180.c
+    )
+
+    # The CM5 dashboard screen: LVGL only, no SDL. The cooler UI and the BMS
+    # number formatting are compiled in; the 1-bit BMS pages are not.
+    add_library(dash_ui STATIC
+        apps/dash/ui/dash_ui.c
+        apps/dash/ui/bms_battery.c
+        apps/dash/ui/bms_centre.c
+        apps/bms/ui/ui_fmt.c
+        ${COOLER_UI_SOURCES}
+    )
+    target_include_directories(dash_ui PUBLIC apps/dash/ui apps/cooler/ui apps/bms/ui)
+    target_link_libraries(dash_ui PUBLIC dash_core lvgl m)
+    target_compile_definitions(dash_ui PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)
+
+    # The loop shared by sim_dash and lier-dash: links, console, tick, screen update.
+    add_library(dash_loop STATIC apps/dash/port/dash_loop.c)
+    target_include_directories(dash_loop PUBLIC apps/dash/port)
+    target_link_libraries(dash_loop PUBLIC dash_ui lier_host)
+    target_compile_definitions(dash_loop PRIVATE _GNU_SOURCE)
+endif()
+
+if(SDL2_FOUND)
     add_executable(sim
         apps/bms/port/sim/main_sim.c
         apps/bms/ui/fonts/fixed_6x13.c
@@ -297,14 +342,6 @@ if(SDL2_FOUND)
     endif()
     target_link_libraries(sim PRIVATE m)
 
-    set(COOLER_UI_SOURCES
-        apps/cooler/ui/ui_cooler.c
-        apps/cooler/ui/gauge.c
-        apps/cooler/ui/status_row.c
-        apps/cooler/ui/page_detail.c
-        apps/cooler/ui/alarm_ui.c
-        apps/cooler/ui/fonts/font_cooler_digits_180.c
-    )
     add_executable(sim_cooler apps/cooler/port/sim/main_sim.c ${COOLER_UI_SOURCES})
     target_include_directories(sim_cooler PRIVATE apps/cooler/ui apps/cooler/port/sim)
     target_link_libraries(sim_cooler PRIVATE cooler_core lier_host lvgl m)
@@ -323,28 +360,22 @@ if(SDL2_FOUND)
     target_compile_definitions(test_cooler_ui PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
     add_test(NAME cooler_ui COMMAND test_cooler_ui)
 
-    # The CM5 dashboard screen: LVGL only, no SDL. The cooler UI and the BMS
-    # number formatting are compiled in; the 1-bit BMS pages are not.
-    add_library(dash_ui STATIC
-        apps/dash/ui/dash_ui.c
-        apps/dash/ui/bms_battery.c
-        apps/dash/ui/bms_centre.c
-        apps/bms/ui/ui_fmt.c
-        ${COOLER_UI_SOURCES}
-    )
-    target_include_directories(dash_ui PUBLIC apps/dash/ui apps/cooler/ui apps/bms/ui)
-    target_link_libraries(dash_ui PUBLIC dash_core lvgl m)
-    target_compile_definitions(dash_ui PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)
-
     add_executable(test_dash_ui apps/dash/tests/test_dash_ui.c)
     target_include_directories(test_dash_ui PRIVATE lib/test)
     target_link_libraries(test_dash_ui PRIVATE dash_ui)
     add_test(NAME dash_ui COMMAND test_dash_ui)
 
     add_executable(sim_dash apps/dash/port/sim/main_dash.c)
-    target_link_libraries(sim_dash PRIVATE dash_ui lier_host lvgl m)
+    target_link_libraries(sim_dash PRIVATE dash_loop dash_ui lier_host lvgl m)
     target_compile_definitions(sim_dash PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
 else()
     message(WARNING "SDL2 not found - the GUI simulator will not be built. "
                     "Install it with: sudo apt install libsdl2-dev")
+endif()
+
+# ---------------------------------------------------------------- CM5 Linux port
+if(DASH_LINUX)
+    add_executable(lier-dash apps/dash/port/linux/main_dash.c)
+    target_link_libraries(lier-dash PRIVATE dash_loop dash_ui lier_host lvgl m)
+    target_compile_definitions(lier-dash PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
 endif()

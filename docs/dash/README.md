@@ -29,3 +29,68 @@ so `b <cmd>` answers with an unknown-command code.
 
 `SIM_SCRIPT` keys: `l` / `r` tap left / right, `c` tap centre, `C` long press on the centre.
 `SIM_SHOT_DIR` and `SIM_QUIT_MS` work as in the other simulators.
+
+# CM5 build and bench (`lier-dash`)
+
+`lier-dash` is the same dashboard on the CM5: LVGL's DRM/KMS display and an
+evdev touch panel, with the loop of `sim_dash` (`apps/dash/port/dash_loop.c`).
+The resolution is the DRM mode (no `--res`).
+
+    lier-dash --drm /dev/dri/card1 --touch /dev/input/by-id/<usb-touch> \
+              --bms /dev/ttyAMA0 --cool-l /dev/ttyAMA2 --cool-r /dev/ttyAMA4
+
+The stdin console (`l|r|b <cmd>`) works over SSH. With stdin at EOF (systemd) it
+turns itself off. SIGTERM stops the loop; a display stuck in a page flip is ended by a 2 s alarm.
+
+## Build
+
+    sudo apt install build-essential cmake pkg-config libdrm-dev git
+    cmake -S . -B ~/tmp/lier-builds/dash-linux -DDASH_LINUX=ON
+    cmake --build ~/tmp/lier-builds/dash-linux -j4 --target lier-dash
+    sudo install ~/tmp/lier-builds/dash-linux/lier-dash /usr/local/bin/
+
+`-DDASH_LINUX=ON` adds `LIER_LV_LINUX` to LVGL, which switches the DRM and evdev
+drivers on in `tools/lv_conf.h`. SDL2 is not needed for this build. Without the
+option nothing changes.
+
+## UARTs (`/boot/firmware/config.txt`)
+
+One link per node, 115200 8N1, no flow control:
+
+    dtoverlay=uart0-pi5       # GPIO14/15 -> BMS node,       /dev/ttyAMA0
+    dtoverlay=uart2-pi5       # GPIO4/5   -> cooling L node, /dev/ttyAMA2
+    dtoverlay=uart4-pi5       # GPIO12/13 -> cooling R node, /dev/ttyAMA4
+
+Reboot and check `ls /dev/ttyAMA*`. The overlay names and the
+device numbers are from the Raspberry Pi 5 / CM5 overlay list and have not
+been checked on hardware; `dtoverlay -a | grep uart` lists what the image has.
+If a login console is on one of the ports, turn it off (`raspi-config`, serial
+console off). Cross the wires: CM5 TX to node RX (GPIO13) and CM5 RX to node TX
+(GPIO12), common ground, both 3.3 V.
+
+## Service
+
+    sudo useradd --system --no-create-home --shell /usr/sbin/nologin \
+         -G video,input,dialout lier-dash
+    sudo install -m 644 apps/dash/port/linux/lier-dash.service /etc/systemd/system/
+    sudo install -m 644 apps/dash/port/linux/lier-dash.conf.example /etc/lier-dash.conf
+    sudoedit /etc/lier-dash.conf        # the real card number and touch device
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now lier-dash
+    journalctl -u lier-dash -f
+
+The unit runs as user `lier-dash` (groups video, input, dialout), reads its
+arguments from `/etc/lier-dash.conf`, and has `Restart=always`, `RestartSec=1`.
+The DRM device needs no other desktop on the display; stop any display manager
+first (`sudo systemctl disable --now lightdm` or similar).
+
+## Bench check (pending hardware, not yet done)
+
+1. Enable the UARTs as above and reboot; the three `/dev/ttyAMA*` exist.
+2. Connect a USB-serial adapter to a workstation as the node there, and run
+   `sim_cooler_node vcan0 --link /dev/ttyUSB0` (with `sevcon_sim.py`), wired to
+   the CM5 port of cooling L.
+3. Start `lier-dash` by hand (or the service). The cooling L gauge shows live data.
+4. Tap the gauges and the centre; long-press the centre (600 ms) for the detail view.
+5. Pull the cable: the gauge shows NO DATA within 3 s. Reconnect: it recovers within a second or so.
+6. `sudo systemctl kill -s TERM lier-dash`: it stops at once and restarts after 1 s.

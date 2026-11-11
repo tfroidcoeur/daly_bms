@@ -1,6 +1,9 @@
+#define _GNU_SOURCE   /* posix_openpt */
 /* Host unit tests for lib/link: the line assembler. */
+#include <fcntl.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <termios.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <string.h>
@@ -238,6 +241,41 @@ static void test_lj_int_limits(void)
     CHECK(!lj_get_int("{\"a\":99999999999999999999}", "a", &v));
 }
 
+/* A real tty may come with 2 stop bits, flow control, echo: all must end up off. */
+static void test_tty_raw_8n1(void)
+{
+    const int m = posix_openpt(O_RDWR | O_NOCTTY);
+    CHECK(m >= 0);
+    if (m < 0) return;
+    char *slave = (grantpt(m) == 0 && unlockpt(m) == 0) ? ptsname(m) : NULL;
+    CHECK(slave != NULL);
+    if (slave) {
+        const int s = open(slave, O_RDWR | O_NOCTTY);
+        struct termios t;
+        CHECK(s >= 0 && tcgetattr(s, &t) == 0);
+        t.c_cflag |= CSTOPB | PARENB | CRTSCTS;
+        t.c_lflag |= ECHO | ICANON;
+        CHECK(tcsetattr(s, TCSANOW, &t) == 0);
+        close(s);
+
+        const int fd = link_tty_open(slave);
+        CHECK(fd >= 0);
+        if (fd >= 0) {
+            CHECK(tcgetattr(fd, &t) == 0);
+            CHECK((t.c_cflag & CSIZE) == CS8);
+            CHECK(!(t.c_cflag & (CSTOPB | PARENB | CRTSCTS)));
+            CHECK((t.c_cflag & (CLOCAL | CREAD)) == (CLOCAL | CREAD));
+            CHECK(!(t.c_lflag & (ECHO | ICANON | ISIG)));
+            CHECK(!(t.c_iflag & (IXON | IXOFF | ICRNL)));
+            CHECK(!(t.c_oflag & OPOST));
+            CHECK(t.c_cc[VMIN] == 0 && t.c_cc[VTIME] == 0);
+            CHECK(cfgetispeed(&t) == B115200 && cfgetospeed(&t) == B115200);
+            close(fd);
+        }
+    }
+    close(m);
+}
+
 static void test_pty_line(void)
 {
     char path[256];
@@ -429,6 +467,7 @@ int main(void)
         { "lj odd escapes", test_lj_get_str_odd_escapes },
         { "lj escapes",    test_lj_escapes_read },
         { "lj int limits", test_lj_int_limits },
+        { "tty raw 8N1",   test_tty_raw_8n1 },
         { "pty line",      test_pty_line },
         { "tx partial",    test_tx_partial },
         { "tx pending",    test_tx_pending_drops_whole },
