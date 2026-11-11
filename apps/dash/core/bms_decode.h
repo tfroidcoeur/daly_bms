@@ -10,6 +10,11 @@
  * and the min/max indexes stay 0. warnings[] is NOT decoded: the model carries
  * everything warnings_evaluate needs, and the fixture round trip proves the
  * recomputed list matches byte for byte.
+ *
+ * alarms[] is rebuilt from the faults the snapshot lists, which is at most
+ * SNAPSHOT_FAULTS_MAX per pack, lowest pos first. Higher-pos bits dropped by
+ * the encoder ("faults_dropped", ignored here) are lost on the CM5; the
+ * bms_fault warning still fires because the pack has faults.
  */
 #ifndef BMS_DECODE_H
 #define BMS_DECODE_H

@@ -124,7 +124,7 @@ static void test_bms_worst_case_fits(void)
                                      sizeof line);
     CHECK(n > 0);
     CHECK(n <= LINK_LINE_MAX);
-    CHECK(strstr(line, "faults_dropped") != NULL);
+    CHECK(strstr(line, "\"faults_dropped\":32") != NULL);
     printf("  worst-case line: %lu bytes\n", (unsigned long)n);
 
     link_line_t l;
@@ -184,6 +184,73 @@ static void test_decode_rejects(void)
     CHECK(memcmp(&m, &before, sizeof m) == 0);
 }
 
+/* Replace the first `from` in the normal fixture with `to`; decode must fail
+ * and leave m alone. */
+static void rejects_mutation(const char *from, const char *to)
+{
+    system_model_t m, before;
+    static char buf[SNAPSHOT_JSON_MAX + 64];
+
+    bms_model_init(&m);
+    m.pack[0].pack_mv = 12345;
+    before = m;
+    read_fixture("normal.json");
+    char *at = strstr(g_file, from);
+    CHECK(at != NULL);
+    if (!at) return;
+    snprintf(buf, sizeof buf, "%.*s%s%s", (int)(at - g_file), g_file, to,
+             at + strlen(from));
+    CHECK(!bms_decode_snapshot(buf, &m, NULL));
+    CHECK(memcmp(&m, &before, sizeof m) == 0);
+}
+
+static void test_decode_rejects_more(void)
+{
+    static const char c24[] =
+        "3466,3467,3468,3469,3465,3466,3467,3468,3469,3465,3466,3467,3468,3469,"
+        "3465,3466,3467,3468,3469,3465,3466,3467,3468,3469";
+    rejects_mutation("\"mv\":83200", "\"mv\":\"x\"");
+    /* 49 cells: replace pack 1's 24 cells with 49 */
+    rejects_mutation(c24, "3466,3467,3468,3469,3465,3466,3467,3468,3469,3465,3466,3467,3468,"
+        "3469,3465,3466,3467,3468,3469,3465,3466,3467,3468,3469,3465,3466,3467,3468,3469,3465,"
+        "3466,3467,3468,3469,3465,3466,3467,3468,3469,3465,3466,3467,3468,3469,3465,3466,3467,"
+        "3468,3469");
+    rejects_mutation("3466,3467", "3466.5,3467");
+    rejects_mutation("\"cells_mv\":[3466", "\"cells_mv\":[\"3466\"");
+    rejects_mutation("\"mv\":83200", "\"mv\":1e999");
+    rejects_mutation("\"mv\":83200", "\"mv\":99999999999999999999");
+    rejects_mutation("\"remaining_mah\":152000", "\"remaining_mah\":-1");
+    rejects_mutation("\"balancing\":[]", "\"balancing\":[1.5]");
+    rejects_mutation("\"balancing\":[]", "\"balancing\":[\"1\"]");
+    rejects_mutation("\"temps_c\":[18,19]", "\"temps_c\":[18,true]");
+    /* pack count != 3: drop the last pack */
+    {
+        system_model_t m;
+        static char buf[SNAPSHOT_JSON_MAX];
+        read_fixture("normal.json");
+        char *two = strstr(g_file, ",{\"addr\":3");
+        char *end = strstr(g_file, "],\"warnings\"");
+        CHECK(two && end);
+        if (two && end) {
+            snprintf(buf, sizeof buf, "%.*s%s", (int)(two - g_file), g_file, end);
+            CHECK(!bms_decode_snapshot(buf, &m, NULL));
+        }
+    }
+    /* trailing garbage, but trailing whitespace is accepted */
+    {
+        system_model_t m;
+        static char buf[SNAPSHOT_JSON_MAX + 64];
+        read_fixture("normal.json");
+        snprintf(buf, sizeof buf, "%s x", g_file);
+        CHECK(!bms_decode_snapshot(buf, &m, NULL));
+        snprintf(buf, sizeof buf, "%s}", g_file);
+        CHECK(!bms_decode_snapshot(buf, &m, NULL));
+        snprintf(buf, sizeof buf, "%s\r\n", g_file);
+        CHECK(bms_decode_snapshot(buf, &m, NULL));
+        CHECK(!bms_decode_line("{\"t\":\"bms\",\"seq\":1,\"s\":{}}x", &m, NULL));
+    }
+}
+
 int main(void)
 {
     static const struct { const char *name; void (*fn)(void); } tests[] = {
@@ -194,6 +261,7 @@ int main(void)
         { "offline pack bare",     test_offline_pack_bare },
         { "bms line",              test_bms_line },
         { "worst case fits",       test_bms_worst_case_fits },
+        { "decode rejects more",   test_decode_rejects_more },
         { "decode rejects",        test_decode_rejects },
     };
     for (unsigned i = 0; i < sizeof tests / sizeof tests[0]; i++) {

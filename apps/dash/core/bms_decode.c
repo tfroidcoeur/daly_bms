@@ -10,19 +10,24 @@ static const cJSON *get(const cJSON *o, const char *key)
 }
 
 /* A number that is an integer within [lo, hi]. */
-static bool get_num(const cJSON *o, const char *key, long long lo, long long hi,
-                    long long *v)
+static bool num_ok(const cJSON *it, long long lo, long long hi, long long *v)
 {
-    const cJSON *it = get(o, key);
     if (!cJSON_IsNumber(it)) {
         return false;
     }
     const double d = it->valuedouble;
-    if (d < (double)lo || d > (double)hi || d != (double)(long long)d) {
+    /* The range test comes first so the cast below is always defined. */
+    if (!(d >= (double)lo && d <= (double)hi) || d != (double)(long long)d) {
         return false;
     }
     *v = (long long)d;
     return true;
+}
+
+static bool get_num(const cJSON *o, const char *key, long long lo, long long hi,
+                    long long *v)
+{
+    return num_ok(get(o, key), lo, hi, v);
 }
 
 static bool get_bool(const cJSON *o, const char *key, bool *v)
@@ -117,9 +122,8 @@ static bool decode_pack(const cJSON *o, bms_pack_t *p, bool charger)
         int i = 0;
         const cJSON *e;
         cJSON_ArrayForEach(e, cells) {
-            if (!cJSON_IsNumber(e) || e->valuedouble < 0 ||
-                e->valuedouble > 65535) return false;
-            p->cell_mv[i++] = (uint16_t)e->valuedouble;
+            if (!num_ok(e, 0, 65535, &v)) return false;
+            p->cell_mv[i++] = (uint16_t)v;
         }
         p->cell_count = (uint8_t)n;
         p->cells_valid = true;
@@ -134,9 +138,8 @@ static bool decode_pack(const cJSON *o, bms_pack_t *p, bool charger)
         int i = 0;
         const cJSON *e;
         cJSON_ArrayForEach(e, temps) {
-            if (!cJSON_IsNumber(e) || e->valuedouble < -128 ||
-                e->valuedouble > 127) return false;
-            p->temp_c[i++] = (int8_t)e->valuedouble;
+            if (!num_ok(e, -128, 127, &v)) return false;
+            p->temp_c[i++] = (int8_t)v;
         }
         p->temp_count = (uint8_t)n;
         p->temps_valid = true;
@@ -148,9 +151,8 @@ static bool decode_pack(const cJSON *o, bms_pack_t *p, bool charger)
     if (!cJSON_IsArray(bal)) return false;
     const cJSON *e;
     cJSON_ArrayForEach(e, bal) {
-        if (!cJSON_IsNumber(e) || e->valuedouble < 1 ||
-            e->valuedouble > BMS_MAX_CELLS) return false;
-        p->balance_bits |= (uint64_t)1 << ((unsigned)e->valuedouble - 1);
+        if (!num_ok(e, 1, BMS_MAX_CELLS, &v)) return false;
+        p->balance_bits |= (uint64_t)1 << (unsigned)(v - 1);
     }
 
     const cJSON *faults = get(o, "faults");
@@ -204,9 +206,15 @@ static bool decode_obj(const cJSON *root, system_model_t *m, uint32_t *uptime_s)
     return true;
 }
 
+/* The whole string must be one object; trailing whitespace (a '\n') is fine. */
+static cJSON *parse(const char *s)
+{
+    return cJSON_ParseWithOpts(s, NULL, 1);
+}
+
 bool bms_decode_snapshot(const char *json, system_model_t *m, uint32_t *uptime_s)
 {
-    cJSON *root = cJSON_Parse(json);
+    cJSON *root = parse(json);
     const bool ok = root != NULL && decode_obj(root, m, uptime_s);
     cJSON_Delete(root);
     return ok;
@@ -214,7 +222,7 @@ bool bms_decode_snapshot(const char *json, system_model_t *m, uint32_t *uptime_s
 
 bool bms_decode_line(const char *line, system_model_t *m, uint32_t *seq)
 {
-    cJSON *root = cJSON_Parse(line);
+    cJSON *root = parse(line);
     bool ok = false;
     long long s;
 
