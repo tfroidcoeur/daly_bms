@@ -52,7 +52,11 @@ bg "$PY" tools/sevcon_sim.py -i vcan0 --node both
 bg "$BUILD/sim_bms_node" vcan0 --link "$LBMS"
 start_cooler L "$LL" 0x281; PL=$LASTPID
 start_cooler R "$LR" 0x282
-sleep 1
+for ((i = 0; i < 100; i++)); do
+    [ -e "$LBMS" ] && [ -e "$LL" ] && [ -e "$LR" ] && break
+    sleep 0.05
+done
+[ -e "$LBMS" ] && [ -e "$LL" ] && [ -e "$LR" ] || { echo "node links did not appear" >&2; exit 1; }
 DASH=("$BUILD/sim_dash" --bms "$LBMS" --cool-l "$LL" --cool-r "$LR")
 
 if [ -n "${SHOTS:-}" ]; then
@@ -62,8 +66,10 @@ if [ -n "${SHOTS:-}" ]; then
     DP=$!; PIDS+=($DP)
     wait "$DP"          # waiting in the background keeps the traps responsive
     rc=$?
-    [ $rc -eq 0 ] || echo "sim_dash exited with $rc" >&2
-    exit $rc
+    [ $rc -eq 0 ] || { echo "sim_dash exited with $rc" >&2; exit $rc; }
+    n=$(ls "$SHOTS"/*.ppm 2>/dev/null | wc -l)
+    [ "$n" -eq 6 ] || { echo "expected 6 screenshots, found $n" >&2; exit 1; }
+    exit 0
 fi
 
 if [ -n "${FAILTEST:-}" ]; then
@@ -99,9 +105,10 @@ if [ -n "${FAILTEST:-}" ]; then
     grep '^rc=' "$WORK/dash.out"
     grep -q '^rc=0 ' "$WORK/dash.out" || fail "rc is not 0"
     waitfor '03-bank.ppm' 8 || fail "no shot after command"
-    echo "q" >/dev/null
     kill -INT "$DP"; wait "$DP" 2>/dev/null
     cat "$WORK/dash.out"
+    n=$(ls "$D"/*.ppm 2>/dev/null | wc -l)
+    [ "$n" -eq 4 ] || fail "expected 4 screenshots, found $n"
     echo "shots in $D"
     exit 0
 fi

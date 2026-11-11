@@ -20,7 +20,6 @@
  */
 #include <errno.h>
 #include <poll.h>
-#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -209,17 +208,24 @@ static void console_cmd(dash_app_t *a, const char *line, uint32_t now)
 
 static void console_poll(dash_app_t *a, uint32_t now)
 {
-    char c;
-    while (a->stdin_open) {
-        const ssize_t n = read(STDIN_FILENO, &c, 1);
-        if (n == 0) {
-            a->stdin_open = false;
-        } else if (n < 0) {
-            if (errno != EAGAIN && errno != EINTR) {
-                a->stdin_open = false;
-            }
-            return;
-        } else if (c == '\n') {
+    /* stdin stays blocking (it may be the shared tty): read only after poll
+     * says readable, one read per pass. */
+    if (!a->stdin_open) {
+        return;
+    }
+    struct pollfd pf = { STDIN_FILENO, POLLIN, 0 };
+    if (poll(&pf, 1, 0) <= 0) {
+        return;
+    }
+    char chunk[128];
+    const ssize_t n = read(STDIN_FILENO, chunk, sizeof chunk);
+    if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN)) {
+        a->stdin_open = false;
+        return;
+    }
+    for (ssize_t i = 0; i < n; i++) {
+        const char c = chunk[i];
+        if (c == '\n') {
             a->con[a->con_len] = '\0';
             a->con_len = 0;
             if (a->con_overflow) {
@@ -345,15 +351,6 @@ static bool script_shot(const char *path, bool final, void *ctx)
     return ok;
 }
 
-static int g_stdin_fl = -1;
-
-static void restore_stdin(void)
-{
-    if (g_stdin_fl >= 0) {
-        fcntl(STDIN_FILENO, F_SETFL, g_stdin_fl);
-    }
-}
-
 int main(int argc, char **argv)
 {
     int w = 1920, h = 720, zoom = 1;
@@ -386,11 +383,6 @@ int main(int argc, char **argv)
     signal(SIGINT, on_sigint);
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stdout, NULL, _IOLBF, 0);
-    g_stdin_fl = fcntl(STDIN_FILENO, F_GETFL, 0);
-    if (g_stdin_fl >= 0) {
-        atexit(restore_stdin);
-        fcntl(STDIN_FILENO, F_SETFL, g_stdin_fl | O_NONBLOCK);
-    }
 
     dash_app_t *a = &g_app;
     const uint32_t t0 = host_millis();
@@ -426,10 +418,16 @@ int main(int argc, char **argv)
     };
 
     printf("sim_dash: %dx%d; console: l|r|b <cmd>; mouse = touch, q = quit\n", w, h);
+    uint32_t base = 0;
+    bool have_base = false;
     while (!g_stop && sim_poll_events(on_key, NULL)) {
         const uint32_t now = host_millis();
+        if (!have_base) {           /* script steps and SIM_QUIT_MS count from here */
+            base = now;
+            have_base = true;
+        }
         loop_step(a, now);
-        if (!sim_script_step(&script, now, &hooks, NULL)) {
+        if (!sim_script_step(&script, now - base, &hooks, NULL)) {
             break;
         }
         lv_timer_handler();
