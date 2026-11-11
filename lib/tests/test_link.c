@@ -1,4 +1,5 @@
 /* Host unit tests for lib/link: the line assembler. */
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -118,6 +119,7 @@ static void test_lj_raw_and_control(void)
     CHECK(lj_end(&w) > 0);
     CHECK(strcmp(buf, "{\"t\":\"bms\",\"s\":{\"seq\":5},\"c\":\"a b\"}\n") == 0);
     CHECK(lj_get_str(buf, "c", out, sizeof out));
+    CHECK(strcmp(out, "a b") == 0);
 }
 
 static void test_lj_overflow(void)
@@ -161,6 +163,77 @@ static void test_lj_negative(void)
     CHECK(lj_get_int(buf, "age", &v) && v == -1);
 }
 
+/* Write a line with every kind of field into a cap-byte buffer. */
+static size_t write_all(char *buf, size_t cap, int *ok)
+{
+    lj_writer_t w;
+    lj_begin(&w, buf, cap, "cmd");
+    lj_int(&w, "id", -123456);
+    lj_str(&w, "line", "a\"b\\c\nd");
+    lj_raw(&w, "s", "{\"seq\":5}");
+    const size_t n = lj_end(&w);
+    *ok = w.ok;
+    return n;
+}
+
+static void test_lj_overflow_everywhere(void)
+{
+    char full[128], buf[128];
+    int ok;
+    const size_t len = write_all(full, sizeof full, &ok);
+    CHECK(ok && len > 0);
+    /* Every capacity short of len + 1 overflows at a different place. */
+    for (size_t cap = 1; cap <= len; cap++) {
+        memset(buf, 'x', sizeof buf);
+        CHECK_EQ(write_all(buf, cap, &ok), 0);
+        CHECK(!ok);
+        CHECK(memchr(buf, '\0', cap) != NULL); /* still terminated in cap */
+    }
+    memset(buf, 'x', sizeof buf);
+    CHECK_EQ(write_all(buf, len + 1, &ok), len);
+    CHECK(strcmp(buf, full) == 0);
+    CHECK_EQ(write_all(buf, 0, &ok), 0);
+}
+
+static void test_lj_get_str_odd_escapes(void)
+{
+    char out[16];
+    /* Must return safely; the result may be either. */
+    (void)lj_get_str("{\"t\":\"\\u12\"}", "t", out, sizeof out);
+    (void)lj_get_str("{\"t\":\"\\u\"}", "t", out, sizeof out);
+    (void)lj_get_str("{\"t\":\"\\u12", "t", out, sizeof out);
+    (void)lj_get_str("{\"t\":\"\\", "t", out, sizeof out);
+    (void)lj_get_str("{\"t\":\"\\u12zz\"}", "t", out, sizeof out);
+    CHECK(lj_get_str("{\"t\":\"a\\u0041b\"}", "t", out, sizeof out));
+    CHECK(strcmp(out, "a?b") == 0);
+    CHECK(lj_get_str("{\"t\":\"\\u12\"}", "t", out, sizeof out));
+    CHECK(strcmp(out, "?") == 0);
+    CHECK(!lj_get_str("{\"t\":\"\\u12", "t", out, sizeof out));
+}
+
+static void test_lj_escapes_read(void)
+{
+    char out[16];
+    CHECK(lj_get_str("{\"a\":\"x\\\\y\\tz\\/\"}", "a", out, sizeof out));
+    CHECK(strcmp(out, "x\\y\tz/") == 0);
+}
+
+static void test_lj_int_limits(void)
+{
+    char buf[96];
+    lj_writer_t w;
+    long long v = 0;
+    lj_begin(&w, buf, sizeof buf, "x");
+    lj_int(&w, "max", LLONG_MAX);
+    lj_int(&w, "min", LLONG_MIN);
+    CHECK(lj_end(&w) > 0);
+    CHECK(lj_get_int(buf, "max", &v) && v == LLONG_MAX);
+    CHECK(lj_get_int(buf, "min", &v) && v == LLONG_MIN);
+    CHECK(!lj_get_int("{\"a\":9223372036854775808}", "a", &v));
+    CHECK(!lj_get_int("{\"a\":-9223372036854775809}", "a", &v));
+    CHECK(!lj_get_int("{\"a\":99999999999999999999}", "a", &v));
+}
+
 int main(void)
 {
     static const struct { const char *name; void (*fn)(void); } tests[] = {
@@ -175,6 +248,10 @@ int main(void)
         { "lj nested",     test_lj_nested_ignored },
         { "lj malformed",  test_lj_malformed },
         { "lj negative",   test_lj_negative },
+        { "lj overflow all", test_lj_overflow_everywhere },
+        { "lj odd escapes", test_lj_get_str_odd_escapes },
+        { "lj escapes",    test_lj_escapes_read },
+        { "lj int limits", test_lj_int_limits },
     };
 
     for (unsigned i = 0; i < sizeof tests / sizeof tests[0]; i++) {

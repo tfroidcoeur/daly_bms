@@ -226,6 +226,12 @@ static bool find(const char *line, const char *key, const char **val,
     }
 }
 
+static bool is_hex(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+           (c >= 'A' && c <= 'F');
+}
+
 bool lj_get_str(const char *line, const char *key, char *out, size_t n)
 {
     const char *v;
@@ -233,7 +239,7 @@ bool lj_get_str(const char *line, const char *key, char *out, size_t n)
     if (!find(line, key, &v, &t) || !v || t != V_STR || n == 0)
         return false;
     size_t o = 0;
-    for (v++; *v != '"'; v++) {
+    for (v++; *v && *v != '"'; v++) {
         char c = *v;
         if (c == '\\') {
             v++;
@@ -245,9 +251,11 @@ bool lj_get_str(const char *line, const char *key, char *out, size_t n)
             case 'f': c = '\f'; break;
             case 'u':
                 c = '?';
-                for (int i = 0; i < 4 && v[1]; i++)
+                for (int i = 0; i < 4 && is_hex(v[1]); i++)
                     v++;
                 break;
+            case '\0':
+                return false;
             default: c = *v; break; /* \" \\ \/ */
             }
         }
@@ -255,6 +263,8 @@ bool lj_get_str(const char *line, const char *key, char *out, size_t n)
             return false;
         out[o++] = c;
     }
+    if (*v != '"')
+        return false;
     out[o] = '\0';
     return true;
 }
@@ -272,15 +282,19 @@ bool lj_get_int(const char *line, const char *key, long long *v)
     }
     if (*p < '0' || *p > '9')
         return false;
+    const unsigned long long limit =
+        neg ? 0x8000000000000000ULL : 0x7fffffffffffffffULL;
     unsigned long long u = 0;
     for (; *p >= '0' && *p <= '9'; p++) {
-        if (u > (0x7fffffffffffffffULL - 9) / 10)
+        const unsigned d = (unsigned)(*p - '0');
+        if (u > (limit - d) / 10)
             return false;
-        u = u * 10 + (unsigned)(*p - '0');
+        u = u * 10 + d;
     }
     if (*p == '.' || *p == 'e' || *p == 'E' || *p == '+' || *p == '-')
         return false;
-    *v = neg ? -(long long)u : (long long)u;
+    *v = !neg ? (long long)u
+               : u == limit ? (-0x7fffffffffffffffLL - 1) : -(long long)u;
     return true;
 }
 
