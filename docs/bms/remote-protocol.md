@@ -160,8 +160,12 @@ Rules:
 - `cells_mv`: `cell_count` entries (1 … 48). `temps_c`: `temp_count` entries
   (1 … 16), each −40 … 125.
 - `balancing`: 1-based cell numbers currently balancing, ascending.
-- `faults`: every set 0x98 bit, in wire order (`pos` = byte × 8 + bit, 0 … 55),
-  `trip` per `daly_fault_is_trip()`, `text` per `daly_fault_describe()`.
+- `faults`: the set 0x98 bits, in wire order (`pos` = byte × 8 + bit, 0 … 55),
+  `trip` per `daly_fault_is_trip()`, `text` per `daly_fault_describe()`. At
+  most 24 (`SNAPSHOT_FAULTS_MAX`) are listed, the lowest `pos` first, so the
+  worst-case snapshot fits one link line; when more bits are set the pack also
+  carries `"faults_dropped": N` (1 … 32) right after `faults`. The key is absent
+  when nothing was dropped.
 - `state`: `"idle"` \| `"charging"` \| `"discharging"`.
 - `bank`: from `bms_model_summary()`. With no pack online, `mv`, `ma`, `w`,
   `soc_x10` are `null` and `online` is 0.
