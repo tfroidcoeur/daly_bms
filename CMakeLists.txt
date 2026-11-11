@@ -43,6 +43,7 @@ target_include_directories(lier_common PUBLIC lib/can lib/input lib/console lib/
 add_library(lier_host STATIC
     lib/host/can_socketcan.c
     lib/host/sim_script.c
+    lib/host/link_tty.c
 )
 target_include_directories(lier_host PUBLIC lib/host)
 target_link_libraries(lier_host PUBLIC lier_common)
@@ -107,7 +108,7 @@ target_include_directories(test_lib PRIVATE lib/test)
 add_test(NAME lib COMMAND test_lib)
 
 add_executable(test_link lib/tests/test_link.c)
-target_link_libraries(test_link PRIVATE lier_common)
+target_link_libraries(test_link PRIVATE lier_common lier_host)
 target_include_directories(test_link PRIVATE lib/test)
 add_test(NAME link COMMAND test_link)
 
@@ -215,6 +216,15 @@ add_executable(sim_headless
 target_include_directories(sim_headless PRIVATE apps/bms/port/sim)
 target_link_libraries(sim_headless PRIVATE bms_core lier_host CURL::libcurl)
 target_compile_definitions(sim_headless PRIVATE _GNU_SOURCE)
+
+# ---------------------------------------------------------------- node simulators (pty link)
+add_executable(sim_cooler_node apps/cooler/port/sim/main_node.c)
+target_link_libraries(sim_cooler_node PRIVATE cooler_core lier_host)
+target_compile_definitions(sim_cooler_node PRIVATE _GNU_SOURCE)
+
+add_executable(sim_bms_node apps/bms/port/sim/main_node.c)
+target_link_libraries(sim_bms_node PRIVATE bms_core lier_host)
+target_compile_definitions(sim_bms_node PRIVATE _GNU_SOURCE)
 
 # ---------------------------------------------------------------- GUI simulator
 find_package(SDL2 QUIET)

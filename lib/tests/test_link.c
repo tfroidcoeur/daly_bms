@@ -1,5 +1,7 @@
 /* Host unit tests for lib/link: the line assembler. */
 #include <limits.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -7,6 +9,7 @@
 #include "link_json.h"
 #include "link_line.h"
 #include "link_proto.h"
+#include "link_tty.h"
 
 int g_fail, g_checks;
 
@@ -234,6 +237,41 @@ static void test_lj_int_limits(void)
     CHECK(!lj_get_int("{\"a\":99999999999999999999}", "a", &v));
 }
 
+static void test_pty_line(void)
+{
+    char path[256];
+    const char *dir = getenv("XDG_RUNTIME_DIR");
+    snprintf(path, sizeof path, "%s/lier-test-pty-%d", dir ? dir : ".", (int)getpid());
+
+    const int m = link_pty_create(path);
+    CHECK(m >= 0);
+    const int t = link_tty_open(path);
+    CHECK(t >= 0);
+    if (m >= 0 && t >= 0) {
+        const char msg[] = "{\"t\":\"hb\",\"seq\":1}\n";
+        CHECK(write(m, msg, sizeof msg - 1) == (ssize_t)(sizeof msg - 1));
+
+        link_line_t l;
+        char buf[128];
+        link_line_init(&l, buf, sizeof buf);
+        const char *line = NULL;
+        for (int i = 0; i < 100 && !line; i++) {
+            uint8_t b[64];
+            const ssize_t n = read(t, b, sizeof b);
+            if (n > 0) {
+                size_t used = 0;
+                line = link_line_feed(&l, b, (size_t)n, &used);
+            } else {
+                usleep(10000);
+            }
+        }
+        CHECK(line && strcmp(line, "{\"t\":\"hb\",\"seq\":1}") == 0);
+    }
+    if (t >= 0) close(t);
+    if (m >= 0) close(m);
+    unlink(path);
+}
+
 int main(void)
 {
     static const struct { const char *name; void (*fn)(void); } tests[] = {
@@ -252,6 +290,7 @@ int main(void)
         { "lj odd escapes", test_lj_get_str_odd_escapes },
         { "lj escapes",    test_lj_escapes_read },
         { "lj int limits", test_lj_int_limits },
+        { "pty line",      test_pty_line },
     };
 
     for (unsigned i = 0; i < sizeof tests / sizeof tests[0]; i++) {
