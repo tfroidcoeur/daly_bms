@@ -194,9 +194,11 @@ unset(CMAKE_POLICY_VERSION_MINIMUM)
 
 add_library(dash_core STATIC
     apps/dash/core/bms_decode.c
+    apps/dash/core/dash_state.c
+    apps/dash/core/dash_layout.c
 )
 target_include_directories(dash_core PUBLIC apps/dash/core)
-target_link_libraries(dash_core PUBLIC bms_core cjson)
+target_link_libraries(dash_core PUBLIC bms_core cooler_core cjson)
 # cJSON's headers sit in its source dir, and its target does not export them.
 target_include_directories(dash_core PUBLIC ${cjson_SOURCE_DIR})
 
@@ -206,6 +208,11 @@ target_include_directories(test_dash_bms_decode PRIVATE lib/test)
 target_compile_definitions(test_dash_bms_decode PRIVATE
     FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/bms/remote/fixtures")
 add_test(NAME dash_bms_decode COMMAND test_dash_bms_decode)
+
+add_executable(test_dash apps/dash/tests/test_dash.c)
+target_link_libraries(test_dash PRIVATE dash_core)
+target_include_directories(test_dash PRIVATE lib/test)
+add_test(NAME dash COMMAND test_dash)
 
 # ---------------------------------------------------------------- headless monitor
 find_package(CURL REQUIRED)
