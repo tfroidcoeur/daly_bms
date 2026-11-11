@@ -5,10 +5,6 @@
 #include "link_json.h"
 #include "link_proto.h"
 
-#define CMD_LINE_MAX 256
-/* worst case every captured byte is escaped to two */
-#define REP_MAX (2 * LINK_NODE_CAPTURE_MAX + 96)
-
 void link_node_init(link_node_t *n, uint32_t now_ms)
 {
     n->last_hb_ms = now_ms;
@@ -43,25 +39,23 @@ void link_node_print(void *user, const char *s)
 static void handle_cmd(link_node_t *n, const char *line)
 {
     long long id;
-    char cl[CMD_LINE_MAX];
-    if (!lj_get_int(line, "id", &id) || !lj_get_str(line, "line", cl, sizeof cl)) {
+    if (!lj_get_int(line, "id", &id) || !lj_get_str(line, "line", n->cmdline, sizeof n->cmdline)) {
         return;
     }
     n->cap_len = 0;
     n->cap[0] = '\0';
     n->in_cmd = true;
-    int rc = n->cmds ? cmd_dispatch(n->cmds, n->ncmds, cl) : CMD_UNKNOWN;
+    int rc = n->cmds ? cmd_dispatch(n->cmds, n->ncmds, n->cmdline) : CMD_UNKNOWN;
     n->in_cmd = false;
 
-    char out[REP_MAX];
     lj_writer_t w;
-    lj_begin(&w, out, sizeof out, "rep");
+    lj_begin(&w, n->rep, sizeof n->rep, "rep");
     lj_int(&w, "id", id);
     lj_int(&w, "rc", rc);
     lj_str(&w, "text", n->cap);
     size_t len = lj_end(&w);
     if (len && n->write) {
-        n->write(n->user, out, len);
+        n->write(n->user, n->rep, len);
     }
 }
 

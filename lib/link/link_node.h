@@ -13,6 +13,9 @@
 #include "cmd.h"
 
 #define LINK_NODE_CAPTURE_MAX 1536   /* captured command output, truncated beyond */
+#define LINK_NODE_CMD_MAX     256    /* longest accepted cmd line */
+/* worst case every captured byte is escaped to two, plus the rep framing */
+#define LINK_NODE_REP_MAX     (2 * LINK_NODE_CAPTURE_MAX + 96)
 
 typedef struct {
     const cmd_t *cmds;
@@ -27,6 +30,8 @@ typedef struct {
     bool         in_cmd;
     size_t       cap_len;
     char         cap[LINK_NODE_CAPTURE_MAX];
+    char         cmdline[LINK_NODE_CMD_MAX];   /* cmd_dispatch tokenises in place */
+    char         rep[LINK_NODE_REP_MAX];
 } link_node_t;
 
 /* Clears the session state; cmds/node/side/fw/write/user are set by the caller. */

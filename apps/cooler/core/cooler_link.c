@@ -22,7 +22,6 @@ static bool name_to_idx(const char *const *names, size_t n, const char *s, int *
 }
 
 static long long age_out(uint32_t v) { return v == UINT32_MAX ? -1 : (long long)v; }
-static uint32_t age_in(long long v) { return v < 0 ? UINT32_MAX : (uint32_t)v; }
 
 size_t cooler_link_encode_status(const cooler_status_t *st, uint32_t seq, char *buf, size_t cap)
 {
@@ -103,7 +102,7 @@ bool cooler_link_decode_status(const char *line, cooler_status_t *st, uint32_t *
     }
     if (motor < INT16_MIN || motor > INT16_MAX || mn < INT16_MIN || mn > INT16_MAX ||
         mx < INT16_MIN || mx > INT16_MAX || hs < INT8_MIN || hs > INT8_MAX ||
-        age > UINT32_MAX || vage > UINT32_MAX || n < 0 || n > UINT32_MAX) {
+        age < -1 || age > UINT32_MAX || vage < -1 || vage > UINT32_MAX || n < 0 || n > UINT32_MAX) {
         return false;
     }
     s.in_grace = grace != 0;
@@ -113,8 +112,8 @@ bool cooler_link_decode_status(const char *line, cooler_status_t *st, uint32_t *
     s.heatsink_c = (int8_t)hs;
     s.pump_on = pump != 0;
     s.fan_on = fan != 0;
-    s.sample_age_ms = age_in(age);
-    s.valid_age_ms = age_in(vage);
+    s.sample_age_ms = (age < 0 ? UINT32_MAX : (uint32_t)age);
+    s.valid_age_ms = (vage < 0 ? UINT32_MAX : (uint32_t)vage);
     s.min_c = (int16_t)mn;
     s.max_c = (int16_t)mx;
     s.sample_count = (uint32_t)n;

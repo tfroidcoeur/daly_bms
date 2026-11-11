@@ -84,6 +84,25 @@ static void test_status_bad(void)
     CHECK(!cooler_link_decode_status("{\"t\":\"cool\"}", &b, &seq));
     CHECK(!cooler_link_decode_status("garbage", &b, &seq));
     CHECK_EQ(seq, 7);
+    /* only -1 means "none"; other negative ages are rejected */
+    cooler_link_encode_status(&a, 1, buf, sizeof buf);
+    char *p = strstr(buf, "\"vage\":-1");
+    CHECK(p != NULL);
+    if (p) {
+        p[8] = '2';
+        CHECK(!cooler_link_decode_status(buf, &b, &seq));
+    }
+}
+
+static void test_status_encode_bad_enum(void)
+{
+    cooler_status_t a = sample_status();
+    char buf[512];
+    a.band = (cooler_band_t)9;
+    CHECK_EQ(cooler_link_encode_status(&a, 1, buf, sizeof buf), 0);
+    a = sample_status();
+    a.fan_ovr = (cooler_ovr_t)-1;
+    CHECK_EQ(cooler_link_encode_status(&a, 1, buf, sizeof buf), 0);
 }
 
 static void test_cfg_roundtrip(void)
@@ -99,7 +118,12 @@ static void test_cfg_roundtrip(void)
     CHECK(cooler_link_decode_cfg(buf, &b));
     CHECK_EQ(b.fan_on, 70);
     CHECK_EQ(b.cob_id, 0x282);
-    CHECK(memcmp(&a, &b, sizeof a) == 0 || (a.pump_on == b.pump_on && a.stale_ms == b.stale_ms));
+    CHECK_EQ(b.pump_on, a.pump_on);
+    CHECK_EQ(b.pump_off, a.pump_off);
+    CHECK_EQ(b.cool_max, a.cool_max);
+    CHECK_EQ(b.override_ms, a.override_ms);
+    CHECK_EQ(b.can_bitrate, a.can_bitrate);
+    CHECK_EQ(b.heatsink_offset, a.heatsink_offset);
 }
 
 static void test_cfg_invalid_rejected(void)
@@ -183,6 +207,37 @@ static void test_node_unknown_cmd(void)
     CHECK(lj_get_int(x.out, "rc", &v) && v == CMD_UNKNOWN);
 }
 
+static nx_t *g_nx;
+
+static int cmd_flood(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    for (int i = 0; i < 400; i++) {
+        link_node_print(&g_nx->node, "0123456789 flood line of output");
+    }
+    return 7;
+}
+
+static void test_node_capture_truncation(void)
+{
+    static const cmd_t tbl[] = { { "flood", "prints a lot", cmd_flood } };
+    nx_t x;
+    nx_init(&x);
+    g_nx = &x;
+    x.node.cmds = tbl;
+    x.node.ncmds = 1;
+    link_node_on_line(&x.node, "{\"t\":\"cmd\",\"id\":11,\"line\":\"flood\"}", 1000);
+    CHECK_EQ(x.writes, 1);
+    CHECK(lj_type_is(x.out, "rep"));
+    long long v = 0;
+    CHECK(lj_get_int(x.out, "id", &v) && v == 11);
+    CHECK(lj_get_int(x.out, "rc", &v) && v == 7);
+    CHECK(strlen(x.out) < LINK_LINE_MAX);
+    /* output after the command ends is discarded */
+    link_node_print(&x.node, "late");
+    CHECK_EQ(x.node.cap_len, strlen(x.node.cap));
+}
+
 static void test_node_hello_timing(void)
 {
     nx_t x;
@@ -222,10 +277,12 @@ const test_case_t tests_link[] = {
     { "status roundtrip",   test_status_roundtrip },
     { "status golden",      test_status_golden },
     { "status bad",         test_status_bad },
+    { "status enum range",  test_status_encode_bad_enum },
     { "cfg roundtrip",      test_cfg_roundtrip },
     { "cfg invalid",        test_cfg_invalid_rejected },
     { "node cmd reply",     test_node_cmd_reply },
     { "node unknown cmd",   test_node_unknown_cmd },
+    { "node capture trunc", test_node_capture_truncation },
     { "node hello timing",  test_node_hello_timing },
     { "node hb",            test_node_hb },
     { "node garbage",       test_node_garbage_ignored },
