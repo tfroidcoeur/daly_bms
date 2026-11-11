@@ -58,9 +58,11 @@ set(BMS_CORE_SOURCES
     apps/bms/core/snapshot_json.c
     apps/bms/core/remote.c
     apps/bms/core/power.c
+    apps/bms/core/bms_link.c
 )
 add_library(bms_core STATIC ${BMS_CORE_SOURCES})
 target_include_directories(bms_core PUBLIC apps/bms/core)
+target_link_libraries(bms_core PUBLIC lier_common)
 target_compile_definitions(bms_core PUBLIC DALY_CURRENT_SIGN=${BMS_CURRENT_SIGN})
 
 # ---------------------------------------------------------------- tests
@@ -75,6 +77,7 @@ add_library(bms_core_other_sign STATIC ${BMS_CORE_SOURCES})
 target_include_directories(bms_core_other_sign PUBLIC apps/bms/core)
 target_compile_definitions(bms_core_other_sign
     PUBLIC DALY_CURRENT_SIGN=${BMS_OTHER_SIGN})
+target_link_libraries(bms_core_other_sign PUBLIC lier_common)
 add_executable(test_core_other_sign apps/bms/tests/test_core.c)
 target_link_libraries(test_core_other_sign PRIVATE bms_core_other_sign)
 add_test(NAME core_other_sign COMMAND test_core_other_sign)
@@ -170,6 +173,37 @@ target_include_directories(test_cooler_baddefaults PRIVATE
     apps/cooler/core lib/can lib/console lib/test)
 target_link_libraries(test_cooler_baddefaults PRIVATE lier_common)
 add_test(NAME cooler_baddefaults COMMAND test_cooler_baddefaults)
+
+# ---------------------------------------------------------------- CM5 dashboard core
+# cJSON lives only here, on the CM5 side; never in bms_core or lier_common.
+include(FetchContent)
+FetchContent_Declare(cjson
+    GIT_REPOSITORY https://github.com/DaveGamble/cJSON.git
+    GIT_TAG        v1.7.18
+    GIT_SHALLOW    TRUE
+)
+set(ENABLE_CJSON_TEST OFF CACHE BOOL "" FORCE)
+set(ENABLE_CJSON_UNINSTALL OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+# cJSON 1.7.18 declares cmake_minimum_required 3.0, which CMake 4 rejects.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+FetchContent_MakeAvailable(cjson)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
+
+add_library(dash_core STATIC
+    apps/dash/core/bms_decode.c
+)
+target_include_directories(dash_core PUBLIC apps/dash/core)
+target_link_libraries(dash_core PUBLIC bms_core cjson)
+# cJSON's headers sit in its source dir, and its target does not export them.
+target_include_directories(dash_core PUBLIC ${cjson_SOURCE_DIR})
+
+add_executable(test_dash_bms_decode apps/dash/tests/test_bms_decode.c)
+target_link_libraries(test_dash_bms_decode PRIVATE dash_core)
+target_include_directories(test_dash_bms_decode PRIVATE lib/test)
+target_compile_definitions(test_dash_bms_decode PRIVATE
+    FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/bms/remote/fixtures")
+add_test(NAME dash_bms_decode COMMAND test_dash_bms_decode)
 
 # ---------------------------------------------------------------- headless monitor
 find_package(CURL REQUIRED)
