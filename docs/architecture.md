@@ -271,25 +271,21 @@ board's pin diagram before wiring.**
 
 ### Link protocol (proposal)
 
-Newline-delimited JSON, one message per line, both directions, 115200 baud to
-start with.
+Newline-delimited JSON, one message per line, both directions, 115200 baud,
+one link per node. The full contract is in
+[dash/link-protocol.md](dash/link-protocol.md); in short:
 
-- **Node to CM5, unasked, periodic.** The BMS node sends the bank snapshot once a
-  second in the format the club website already takes
-  ([remote-protocol.md](bms/remote-protocol.md), `apps/bms/core/snapshot_json.c`),
-  about 1.5 kB, the same document it sends the club website, so the CM5 can
-  show it with the same parser. The CM5 does not forward it. The cooling
-  cooling nodes send their state (temperatures, outputs, alarm, mode) a few times a
-  second.
-- **CM5 to node: commands**, the same ones the console takes today
-  (`cfg set <key> <value>`, `out pump|fan on|off|auto`, `status`; see
-  `apps/cooler/core/cooler_cmd.h`), carried with an id the reply echoes.
+- **Node to CM5, unasked, periodic.** The BMS node sends the bank snapshot once
+  a second in the format the club website already takes
+  ([remote-protocol.md](bms/remote-protocol.md)); the cooling nodes send their
+  state four times a second. Each node announces itself with `hello`.
+- **CM5 to node: commands**, the console commands (`cfg set`, `out pump|fan`,
+  `status`), carried with an id the reply echoes.
 - **Heartbeat** both ways, so each end can show the other as gone.
 
 A line that does not parse is dropped. The periodic data makes a lost line
 harmless, and a command whose reply does not come is reported as failed on
-the screen, not retried blindly. Text keeps the link readable with a terminal
-on the cable; if a CRC proves necessary it goes at the end of the line.
+the screen, not retried blindly.
 
 ## Fail-safe rules
 

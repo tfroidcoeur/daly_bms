@@ -32,8 +32,9 @@ endif()
 add_library(lier_common STATIC
     lib/input/button.c
     lib/console/cmd.c
+    lib/link/link_line.c
 )
-target_include_directories(lier_common PUBLIC lib/can lib/input lib/console)
+target_include_directories(lier_common PUBLIC lib/can lib/input lib/console lib/link)
 
 # lier_host: host-only support for the simulators (SocketCAN, scripted input,
 # and - when SDL2 is found, see below - the SDL display).
@@ -99,6 +100,11 @@ add_executable(test_lib lib/tests/test_lib.c)
 target_link_libraries(test_lib PRIVATE lier_common lier_host)
 target_include_directories(test_lib PRIVATE lib/test)
 add_test(NAME lib COMMAND test_lib)
+
+add_executable(test_link lib/tests/test_link.c)
+target_link_libraries(test_link PRIVATE lier_common)
+target_include_directories(test_link PRIVATE lib/test)
+add_test(NAME link COMMAND test_link)
 
 # ---------------------------------------------------------------- cooler core (portable)
 add_library(cooler_core STATIC
