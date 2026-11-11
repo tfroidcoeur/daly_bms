@@ -36,7 +36,7 @@ void page_detail_create(cooler_ui_t *ui, lv_obj_t *parent)
     lv_obj_set_style_bg_opa(p->panel, LV_OPA_COVER, 0);
     lv_obj_remove_flag(p->panel, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* Positions are pixels on a 720 high display, scaled. */
+    /* Positions are pixels for a 720 high parent, scaled to the parent height. */
     static const struct { int pct; const char *hdr; } sect[] = {
         { 80, "THRESHOLDS" }, { 226, "OUTPUTS" }, { 300, "DATA" }, { 452, "CAN" },
     };

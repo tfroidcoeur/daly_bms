@@ -39,7 +39,8 @@ typedef struct cooler_ui cooler_ui_t;
 /*
  * Build an instance filling `parent`. Geometry comes from the parent's content
  * size (lv_obj_get_content_width/height), never from the display, so call this
- * once the parent has its final size. side_label ("L", "R") is shown in the
+ * once the parent has its final size. It styles the parent itself: the face
+ * background colour, opaque, and not scrollable. side_label ("L", "R") is shown in the
  * status row; NULL shows none. Returns NULL when out of memory. Never freed.
  */
 cooler_ui_t *ui_cooler_create(lv_obj_t *parent, const cooler_cfg_t *cfg,
