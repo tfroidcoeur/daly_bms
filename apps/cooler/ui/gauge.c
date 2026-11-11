@@ -27,13 +27,12 @@ LV_FONT_DECLARE(font_cooler_digits_180)
 #define RING_START_DEG    135          /* 0 C at the lower left */
 #define RING_SPAN_DEG     270
 #define ANIM_MS           400u
-#define BREATH_PERIOD_MS  2000u
 /*
- * 8 fps is plenty for a 2 s breath. Every tick changes the halo's opacity, so the
+ * Breathing: UI_BREATH_PERIOD_MS and UI_BREATH_TICK_MS, see ui_cooler.h. 8 fps
+ * is plenty for a 2 s breath. Every tick changes the halo's opacity, so the
  * whole ring area (~660 px square at 720) is redrawn on each tick for as long as
  * HOT lasts. TODO(T9a): measure that frame time on the P4.
  */
-#define BREATH_TICK_MS    125u
 #define BREATH_OPA_MAX    60
 
 #define OPA_DIM           ((lv_opa_t)59)  /* unlit part of a segment: ~23 % */
@@ -198,13 +197,18 @@ static void breath_set(gauge_t *g, lv_opa_t opa)
     }
 }
 
+int32_t ui_breath_level(uint32_t tick_ms)
+{
+    const uint32_t ph = tick_ms % UI_BREATH_PERIOD_MS;
+    const int16_t deg = (int16_t)(ph * 360u / UI_BREATH_PERIOD_MS);
+    /* (1 - cos) / 2: starts dark, peaks halfway */
+    return (LV_TRIGO_SIN_MAX - lv_trigo_cos(deg)) / 2;   /* 0 .. 32768 */
+}
+
 static void breath_tick(lv_timer_t *t)
 {
     gauge_t *g = &((cooler_ui_t *)lv_timer_get_user_data(t))->gauge;
-    const uint32_t ph = lv_tick_get() % BREATH_PERIOD_MS;
-    const int16_t deg = (int16_t)(ph * 360u / BREATH_PERIOD_MS);
-    /* (1 - cos) / 2: starts dark, peaks halfway */
-    const int32_t k = (LV_TRIGO_SIN_MAX - lv_trigo_cos(deg)) / 2;   /* 0 .. 32768 */
+    const int32_t k = ui_breath_level(lv_tick_get());
     breath_set(g, (lv_opa_t)((BREATH_OPA_MAX * k) >> LV_TRIGO_SHIFT));
 }
 
@@ -424,7 +428,7 @@ void gauge_create(cooler_ui_t *ui, lv_obj_t *parent, const cooler_cfg_t *cfg)
     /* HOT halo: a wide soft yellow band over the whole ring, opacity breathes */
     g->breath = mk_arc(g, parent, g->rc, g->rw * 2, UI_COL_HOT, LV_OPA_TRANSP);
     lv_obj_add_flag(g->breath, LV_OBJ_FLAG_HIDDEN);
-    g->breath_tmr = lv_timer_create(breath_tick, BREATH_TICK_MS, ui);
+    g->breath_tmr = lv_timer_create(breath_tick, UI_BREATH_TICK_MS, ui);
     lv_timer_pause(g->breath_tmr);
 
     /* ring: all dim spans, then each glow layer across all segments, so a glow

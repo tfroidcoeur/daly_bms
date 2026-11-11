@@ -30,6 +30,7 @@ idf_component_register(
         "${APP_ROOT}/ui/fonts/fixed_10x20b.c"
         "${APP_ROOT}/ui/fonts/fixed_6x13b_2x.c"
         "${APP_ROOT}/ui/ui.c"
+        "${APP_ROOT}/ui/ui_fmt.c"
         "${APP_ROOT}/ui/page_overview.c"
         "${APP_ROOT}/ui/page_pack.c"
         "${APP_ROOT}/ui/page_cells.c"

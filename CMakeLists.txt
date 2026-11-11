@@ -269,6 +269,7 @@ if(SDL2_FOUND)
         apps/bms/ui/fonts/fixed_10x20b.c
         apps/bms/ui/fonts/fixed_6x13b_2x.c
         apps/bms/ui/ui.c
+        apps/bms/ui/ui_fmt.c
         apps/bms/ui/page_overview.c
         apps/bms/ui/page_pack.c
         apps/bms/ui/page_cells.c
@@ -321,6 +322,24 @@ if(SDL2_FOUND)
     target_link_libraries(test_cooler_ui PRIVATE cooler_core lvgl m)
     target_compile_definitions(test_cooler_ui PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
     add_test(NAME cooler_ui COMMAND test_cooler_ui)
+
+    # The CM5 dashboard screen: LVGL only, no SDL. The cooler UI and the BMS
+    # number formatting are compiled in; the 1-bit BMS pages are not.
+    add_library(dash_ui STATIC
+        apps/dash/ui/dash_ui.c
+        apps/dash/ui/bms_battery.c
+        apps/dash/ui/bms_centre.c
+        apps/bms/ui/ui_fmt.c
+        ${COOLER_UI_SOURCES}
+    )
+    target_include_directories(dash_ui PUBLIC apps/dash/ui apps/cooler/ui apps/bms/ui)
+    target_link_libraries(dash_ui PUBLIC dash_core lvgl m)
+    target_compile_definitions(dash_ui PUBLIC LV_LVGL_H_INCLUDE_SIMPLE)
+
+    add_executable(test_dash_ui apps/dash/tests/test_dash_ui.c)
+    target_include_directories(test_dash_ui PRIVATE lib/test)
+    target_link_libraries(test_dash_ui PRIVATE dash_ui)
+    add_test(NAME dash_ui COMMAND test_dash_ui)
 else()
     message(WARNING "SDL2 not found - the GUI simulator will not be built. "
                     "Install it with: sudo apt install libsdl2-dev")

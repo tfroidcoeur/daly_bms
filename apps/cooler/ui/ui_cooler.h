@@ -58,4 +58,14 @@ void        ui_cooler_show_detail(cooler_ui_t *ui, bool on);
 /* The big number's current text ("63", "--"), for tests. */
 const char *ui_cooler_value_text(const cooler_ui_t *ui);
 
+/*
+ * The breathing of the HOT halo, for anything else that should pulse in step
+ * with it: drive a timer every UI_BREATH_TICK_MS and scale by
+ * ui_breath_level(lv_tick_get()), which runs 0 .. LV_TRIGO_SIN_MAX and back
+ * over UI_BREATH_PERIOD_MS, starting dark.
+ */
+#define UI_BREATH_PERIOD_MS 2000u
+#define UI_BREATH_TICK_MS   125u
+int32_t ui_breath_level(uint32_t tick_ms);
+
 #endif /* UI_COOLER_H */
