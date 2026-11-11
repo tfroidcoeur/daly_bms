@@ -32,15 +32,29 @@ typedef struct {
 
 typedef enum { UI_TAP_NONE, UI_TAP_ACK, UI_TAP_DETAIL } ui_tap_t;
 
-/* Geometry from lv_display_get_horizontal/vertical_resolution, never hard-coded 720. */
-void     ui_cooler_init(lv_obj_t *screen, const cooler_cfg_t *cfg);
+/* One cooler UI: gauge, status row, detail page and alarm overlay. Opaque here,
+ * defined in ui_parts.h. */
+typedef struct cooler_ui cooler_ui_t;
+
+/*
+ * Build an instance filling `parent`. Geometry comes from the parent's content
+ * size (lv_obj_get_content_width/height), never from the display, so call this
+ * once the parent has its final size. side_label ("L", "R") is shown in the
+ * status row; NULL shows none. Returns NULL when out of memory. Never freed.
+ */
+cooler_ui_t *ui_cooler_create(lv_obj_t *parent, const cooler_cfg_t *cfg,
+                              const char *side_label);
 /* Call every loop; cheap when nothing changed. */
-void     ui_cooler_update(const ui_model_t *m);
+void        ui_cooler_update(cooler_ui_t *ui, const ui_model_t *m);
 /*
  * A tap: if an alarm is showing and not acked -> returns UI_TAP_ACK (the caller
  * calls alarm_state_ack); otherwise toggles the detail page and returns UI_TAP_DETAIL.
  */
-ui_tap_t ui_cooler_tap(const ui_model_t *m);
-bool     ui_cooler_detail_shown(void);
+ui_tap_t    ui_cooler_tap(cooler_ui_t *ui, const ui_model_t *m);
+bool        ui_cooler_detail_shown(const cooler_ui_t *ui);
+/* Show or hide the detail page directly, for a caller that owns the flag. */
+void        ui_cooler_show_detail(cooler_ui_t *ui, bool on);
+/* The big number's current text ("63", "--"), for tests. */
+const char *ui_cooler_value_text(const cooler_ui_t *ui);
 
 #endif /* UI_COOLER_H */

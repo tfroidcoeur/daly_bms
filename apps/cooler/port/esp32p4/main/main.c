@@ -51,6 +51,7 @@ static cooler_t         g_cooler;
 static alarm_state_t    g_alarm;
 static cooler_status_t  g_st;
 static ui_model_t       g_model;
+static cooler_ui_t     *g_ui;
 static cooler_cmd_ctx_t g_ctx;
 static SemaphoreHandle_t g_lock;
 static board_t          g_board;
@@ -249,12 +250,13 @@ void app_main(void)
          * to PSRAM (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL); the delta shows it. */
         const size_t int0 = free_internal(), ps0 = free_psram();
         xSemaphoreTake(g_lock, portMAX_DELAY);
-        ui_cooler_init(lv_screen_active(), &g_cfg);
+        g_ui = ui_cooler_create(lv_screen_active(), &g_cfg, NULL);
+        configASSERT(g_ui);
         cooler_get_status(&g_cooler, t0, &g_st);
         build_model(t0);
-        ui_cooler_update(&g_model);
+        ui_cooler_update(g_ui, &g_model);
         xSemaphoreGive(g_lock);
-        ESP_LOGI(TAG, "ui_cooler_init: internal %u -> %u (-%d), PSRAM %u -> %u (-%d)",
+        ESP_LOGI(TAG, "ui_cooler_create: internal %u -> %u (-%d), PSRAM %u -> %u (-%d)",
                  (unsigned)int0, (unsigned)free_internal(), (int)(int0 - free_internal()),
                  (unsigned)ps0, (unsigned)free_psram(), (int)(ps0 - free_psram()));
 
@@ -327,10 +329,10 @@ void app_main(void)
             /* A tap on a dimmed screen only wakes it (backlight_policy
              * below); it is not also a page change or an ack. */
             const bool dimmed = bl_pct < bl_cfg.normal_pct;
-            if (tap && !dimmed && ui_cooler_tap(&g_model) == UI_TAP_ACK) {
+            if (tap && !dimmed && ui_cooler_tap(g_ui, &g_model) == UI_TAP_ACK) {
                 alarm_state_ack(&g_alarm, now);
             }
-            ui_cooler_update(&g_model);
+            ui_cooler_update(g_ui, &g_model);
 
             const backlight_in_t in = {
                 .alarm   = alarm_state_kind(&g_alarm) != ALARM_NONE,

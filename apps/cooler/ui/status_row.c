@@ -1,8 +1,9 @@
 /*
  * Status row: pump and fan icons (bright when ON, dim when OFF, the fan turns while ON),
  * an AUTO/MANUAL badge under each, the heatsink temperature and the CAN source label.
- * It sits in the bottom quarter of the round face, below the gauge's opening. Objects
- * are only touched when the value they show changed.
+ * It sits in the bottom quarter of the round face, below the gauge's opening, with the
+ * side label (L / R) if there is one. Objects are only touched when the value they show
+ * changed.
  */
 #include <stdio.h>
 #include <string.h>
@@ -17,20 +18,6 @@
 #define COL_FAN_ON   UI_COL_NORMAL
 #define COL_MANUAL   UI_COL_HOT
 
-typedef struct {
-    lv_obj_t *icon;      /* container, rotated for the fan */
-    lv_obj_t *parts[6];  /* filled shapes recoloured with the state */
-    int       n_parts;
-    lv_obj_t *badge;
-    int       state;     /* -1 unknown, 0 off, 1 on */
-    int       manual;    /* -1 unknown, 0 auto, 1 manual */
-} unit_t;
-
-static unit_t    g_pump, g_fan;
-static lv_obj_t *g_hs, *g_src;
-static int       g_hs_val;
-static char      g_src_txt[64];
-
 static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
 {
     lv_obj_t *o = lv_obj_create(parent);
@@ -40,7 +27,7 @@ static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
     return o;
 }
 
-static void shape(unit_t *u, int32_t x, int32_t y, int32_t w, int32_t h,
+static void shape(row_unit_t *u, int32_t x, int32_t y, int32_t w, int32_t h,
                   int32_t radius, int32_t rot, int32_t pvx, int32_t pvy)
 {
     lv_obj_t *o = plain(u->icon, w, h);
@@ -65,7 +52,7 @@ static lv_obj_t *small_label(lv_obj_t *parent, const lv_font_t *f, lv_color_t c,
     return l;
 }
 
-static void make_unit(lv_obj_t *parent, unit_t *u, const char *name, int32_t dx, int32_t top)
+static void make_unit(lv_obj_t *parent, row_unit_t *u, const char *name, int32_t dx, int32_t top)
 {
     u->icon = plain(parent, ICON_SZ, ICON_SZ);
     lv_obj_align(u->icon, LV_ALIGN_TOP_MID, dx, top);
@@ -82,56 +69,60 @@ static void fan_rot_cb(void *obj, int32_t v)
     lv_obj_set_style_transform_rotation((lv_obj_t *)obj, v, 0);
 }
 
-static void fan_spin(bool on)
+static void fan_spin(lv_obj_t *icon, bool on)
 {
     if (on) {
         lv_anim_t a;
         lv_anim_init(&a);
-        lv_anim_set_var(&a, g_fan.icon);
+        lv_anim_set_var(&a, icon);
         lv_anim_set_exec_cb(&a, fan_rot_cb);
         lv_anim_set_values(&a, 0, 3600);
         lv_anim_set_duration(&a, 1200);
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
     } else {
-        lv_anim_delete(g_fan.icon, fan_rot_cb);
-        lv_obj_set_style_transform_rotation(g_fan.icon, 0, 0);
+        lv_anim_delete(icon, fan_rot_cb);
+        lv_obj_set_style_transform_rotation(icon, 0, 0);
     }
 }
 
-void status_row_create(lv_obj_t *parent)
+void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label)
 {
-    lv_display_t *d = lv_obj_get_display(parent);
-    const int32_t h = lv_display_get_vertical_resolution(d);
+    status_row_t *r = &ui->row;
+    const int32_t h = lv_obj_get_content_height(parent);
     const int32_t top = h * 77 / 100;
     const int32_t dx = h * 17 / 100;
 
-    make_unit(parent, &g_pump, "PUMP", -dx, top);
-    make_unit(parent, &g_fan, "FAN", dx, top);
+    make_unit(parent, &r->pump, "PUMP", -dx, top);
+    make_unit(parent, &r->fan, "FAN", dx, top);
 
     /* Pump: a drop, i.e. a square turned 45 degrees on top of a circle. */
-    shape(&g_pump, 17, 5, 22, 22, 3, 450, 11, 11);
-    shape(&g_pump, 15, 18, 26, 26, LV_RADIUS_CIRCLE, 0, 13, 13);
+    shape(&r->pump, 17, 5, 22, 22, 3, 450, 11, 11);
+    shape(&r->pump, 15, 18, 26, 26, LV_RADIUS_CIRCLE, 0, 13, 13);
 
     /* Fan: four blades around a hub; the container rotates. */
     for (int32_t i = 0; i < 4; i++) {
-        shape(&g_fan, 21, 3, 14, 24, LV_RADIUS_CIRCLE, i * 900, 7, 25);
+        shape(&r->fan, 21, 3, 14, 24, LV_RADIUS_CIRCLE, i * 900, 7, 25);
     }
-    shape(&g_fan, 23, 23, 10, 10, LV_RADIUS_CIRCLE, 0, 5, 5);
-    lv_obj_set_style_transform_pivot_x(g_fan.icon, ICON_SZ / 2, 0);
-    lv_obj_set_style_transform_pivot_y(g_fan.icon, ICON_SZ / 2, 0);
+    shape(&r->fan, 23, 23, 10, 10, LV_RADIUS_CIRCLE, 0, 5, 5);
+    lv_obj_set_style_transform_pivot_x(r->fan.icon, ICON_SZ / 2, 0);
+    lv_obj_set_style_transform_pivot_y(r->fan.icon, ICON_SZ / 2, 0);
 
-    g_hs = small_label(parent, &lv_font_montserrat_20, UI_COL_DIM, "", 0, top + 12);
-    lv_obj_add_flag(g_hs, LV_OBJ_FLAG_HIDDEN);
-    g_hs_val = HS_HIDDEN;
-    g_src = small_label(parent, &lv_font_montserrat_14, UI_COL_DIM, "", 0, top + ICON_SZ + 40);
-    lv_obj_set_width(g_src, h * 45 / 100);   /* chord of the round mask at this height */
-    lv_obj_set_style_text_align(g_src, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(g_src, LV_LABEL_LONG_DOT);
-    g_src_txt[0] = '\0';
+    r->hs = small_label(parent, &lv_font_montserrat_20, UI_COL_DIM, "", 0, top + 12);
+    lv_obj_add_flag(r->hs, LV_OBJ_FLAG_HIDDEN);
+    r->hs_val = HS_HIDDEN;
+    r->src = small_label(parent, &lv_font_montserrat_14, UI_COL_DIM, "", 0, top + ICON_SZ + 40);
+    lv_obj_set_width(r->src, h * 45 / 100);   /* chord of the round mask at this height */
+    lv_obj_set_style_text_align(r->src, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(r->src, LV_LABEL_LONG_DOT);
+    r->src_txt[0] = '\0';
+
+    if (side_label != NULL) {
+        small_label(parent, &lv_font_montserrat_24, UI_COL_TEXT, side_label, 0, top + 44);
+    }
 }
 
-static void unit_update(unit_t *u, bool on, bool manual, lv_color_t on_col, bool is_fan)
+static void unit_update(row_unit_t *u, bool on, bool manual, lv_color_t on_col, bool is_fan)
 {
     if (u->state != (on ? 1 : 0)) {
         u->state = on ? 1 : 0;
@@ -139,7 +130,7 @@ static void unit_update(unit_t *u, bool on, bool manual, lv_color_t on_col, bool
             lv_obj_set_style_bg_color(u->parts[i], on ? on_col : COL_OFF, 0);
         }
         if (is_fan) {
-            fan_spin(on);
+            fan_spin(u->icon, on);
         }
     }
     if (u->manual != (manual ? 1 : 0)) {
@@ -149,28 +140,29 @@ static void unit_update(unit_t *u, bool on, bool manual, lv_color_t on_col, bool
     }
 }
 
-void status_row_update(const ui_model_t *m)
+void status_row_update(cooler_ui_t *ui, const ui_model_t *m)
 {
+    status_row_t *r = &ui->row;
     const cooler_status_t *st = m->st;
 
-    unit_update(&g_pump, st->pump_on, st->pump_ovr != OVR_AUTO, COL_PUMP_ON, false);
-    unit_update(&g_fan, st->fan_on, st->fan_ovr != OVR_AUTO, COL_FAN_ON, true);
+    unit_update(&r->pump, st->pump_on, st->pump_ovr != OVR_AUTO, COL_PUMP_ON, false);
+    unit_update(&r->fan, st->fan_on, st->fan_ovr != OVR_AUTO, COL_FAN_ON, true);
 
     const int hs = st->has_heatsink ? st->heatsink_c : HS_HIDDEN;
-    if (hs != g_hs_val) {
-        g_hs_val = hs;
+    if (hs != r->hs_val) {
+        r->hs_val = hs;
         if (hs == HS_HIDDEN) {
-            lv_obj_add_flag(g_hs, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(r->hs, LV_OBJ_FLAG_HIDDEN);
         } else {
-            lv_label_set_text_fmt(g_hs, "HS %d \xC2\xB0" "C", hs);
-            lv_obj_remove_flag(g_hs, LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text_fmt(r->hs, "HS %d \xC2\xB0" "C", hs);
+            lv_obj_remove_flag(r->hs, LV_OBJ_FLAG_HIDDEN);
         }
     }
 
-    char buf[sizeof g_src_txt];
+    char buf[sizeof r->src_txt];
     snprintf(buf, sizeof buf, "%s", m->src_label ? m->src_label : "");
-    if (strcmp(buf, g_src_txt) != 0) {
-        memcpy(g_src_txt, buf, sizeof g_src_txt);
-        lv_label_set_text(g_src, buf);
+    if (strcmp(buf, r->src_txt) != 0) {
+        memcpy(r->src_txt, buf, sizeof r->src_txt);
+        lv_label_set_text(r->src, buf);
     }
 }

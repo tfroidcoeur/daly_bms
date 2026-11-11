@@ -296,8 +296,7 @@ if(SDL2_FOUND)
     endif()
     target_link_libraries(sim PRIVATE m)
 
-    add_executable(sim_cooler
-        apps/cooler/port/sim/main_sim.c
+    set(COOLER_UI_SOURCES
         apps/cooler/ui/ui_cooler.c
         apps/cooler/ui/gauge.c
         apps/cooler/ui/status_row.c
@@ -305,6 +304,7 @@ if(SDL2_FOUND)
         apps/cooler/ui/alarm_ui.c
         apps/cooler/ui/fonts/font_cooler_digits_180.c
     )
+    add_executable(sim_cooler apps/cooler/port/sim/main_sim.c ${COOLER_UI_SOURCES})
     target_include_directories(sim_cooler PRIVATE apps/cooler/ui apps/cooler/port/sim)
     target_link_libraries(sim_cooler PRIVATE cooler_core lier_host lvgl m)
     target_compile_definitions(sim_cooler PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
@@ -314,6 +314,13 @@ if(SDL2_FOUND)
         target_include_directories(sim_cooler PRIVATE ${SDL2_INCLUDE_DIRS})
         target_link_libraries(sim_cooler PRIVATE ${SDL2_LIBRARIES})
     endif()
+
+    # Cooler UI instances on a dummy display (no SDL, no output).
+    add_executable(test_cooler_ui apps/cooler/tests/test_ui_two.c ${COOLER_UI_SOURCES})
+    target_include_directories(test_cooler_ui PRIVATE apps/cooler/ui lib/test)
+    target_link_libraries(test_cooler_ui PRIVATE cooler_core lvgl m)
+    target_compile_definitions(test_cooler_ui PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
+    add_test(NAME cooler_ui COMMAND test_cooler_ui)
 else()
     message(WARNING "SDL2 not found - the GUI simulator will not be built. "
                     "Install it with: sudo apt install libsdl2-dev")

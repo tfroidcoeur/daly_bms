@@ -54,6 +54,7 @@ static alarm_state_t  g_alarm;
 static cooler_status_t g_st;
 static can_link_t     g_link;
 static ui_model_t     g_model;
+static cooler_ui_t   *g_ui;
 static char           g_label[64];
 static bool           g_quit;
 
@@ -198,7 +199,7 @@ static void build_model(uint32_t now)
 
 static void do_tap(void)
 {
-    if (ui_cooler_tap(&g_model) == UI_TAP_ACK) {
+    if (ui_cooler_tap(g_ui, &g_model) == UI_TAP_ACK) {
         alarm_state_ack(&g_alarm, host_millis());
     }
 }
@@ -220,14 +221,14 @@ static void on_click(void *ctx)
 static void script_prepare(void *ctx)
 {
     (void)ctx;
-    ui_cooler_update(&g_model);
+    ui_cooler_update(g_ui, &g_model);
     lv_timer_handler();
 }
 
 static const char *script_tag(void *ctx)
 {
     (void)ctx;
-    if (ui_cooler_detail_shown()) {
+    if (ui_cooler_detail_shown(g_ui)) {
         return "detail";
     }
     return alarm_state_kind(&g_alarm) != ALARM_NONE ? "alarm" : "gauge";
@@ -292,7 +293,10 @@ int main(int argc, char **argv)
     }
     sim_set_click_cb(on_click, NULL);
     sim_set_extra_key_cb(on_key, NULL);
-    ui_cooler_init(lv_screen_active(), &g_cfg);
+    g_ui = ui_cooler_create(lv_screen_active(), &g_cfg, NULL);
+    if (g_ui == NULL) {
+        return 1;
+    }
 
     snprintf(g_label, sizeof g_label, "%s - 0x%03lX", ifname, (unsigned long)g_cfg.cob_id);
     cooler_get_status(&g_cooler, t0, &g_st);
@@ -335,7 +339,7 @@ int main(int argc, char **argv)
         log_changes(now);
 
         build_model(now);
-        ui_cooler_update(&g_model);
+        ui_cooler_update(g_ui, &g_model);
 
         if (!sim_script_step(&script, now, &hooks, NULL)) {
             break;

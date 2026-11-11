@@ -12,24 +12,9 @@
 
 #define REFRESH_MS 250u
 
-typedef struct {
-    lv_obj_t *l;
-    char      txt[96];
-} row_t;
-
-enum {
-    R_TH1, R_TH2, R_TH3, R_OUT, R_DATA1, R_DATA2, R_DATA3, R_CAN1, R_CAN2, R_CAN3, R_COUNT
-};
-
-static lv_obj_t *g_panel;
-static row_t     g_row[R_COUNT];
-static bool      g_shown;
-static bool      g_have_t;
-static uint32_t  g_last_ms;
-
-static lv_obj_t *add_label(const lv_font_t *f, lv_color_t c, int32_t y)
+static lv_obj_t *add_label(lv_obj_t *panel, const lv_font_t *f, lv_color_t c, int32_t y)
 {
-    lv_obj_t *l = lv_label_create(g_panel);
+    lv_obj_t *l = lv_label_create(panel);
     lv_obj_set_style_text_font(l, f, 0);
     lv_obj_set_style_text_color(l, c, 0);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
@@ -37,26 +22,26 @@ static lv_obj_t *add_label(const lv_font_t *f, lv_color_t c, int32_t y)
     return l;
 }
 
-void page_detail_create(lv_obj_t *parent)
+void page_detail_create(cooler_ui_t *ui, lv_obj_t *parent)
 {
-    lv_display_t *d = lv_obj_get_display(parent);
-    const int32_t h = lv_display_get_vertical_resolution(d);
+    page_detail_t *p = &ui->detail;
+    const int32_t h = lv_obj_get_content_height(parent);
 
-    g_panel = lv_obj_create(parent);
-    lv_obj_set_size(g_panel, lv_display_get_horizontal_resolution(d), h);
-    lv_obj_set_pos(g_panel, 0, 0);
-    lv_obj_set_style_radius(g_panel, 0, 0);
-    lv_obj_set_style_border_width(g_panel, 0, 0);
-    lv_obj_set_style_bg_color(g_panel, UI_COL_FACE, 0);
-    lv_obj_set_style_bg_opa(g_panel, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(g_panel, LV_OBJ_FLAG_SCROLLABLE);
+    p->panel = lv_obj_create(parent);
+    lv_obj_set_size(p->panel, lv_obj_get_content_width(parent), h);
+    lv_obj_set_pos(p->panel, 0, 0);
+    lv_obj_set_style_radius(p->panel, 0, 0);
+    lv_obj_set_style_border_width(p->panel, 0, 0);
+    lv_obj_set_style_bg_color(p->panel, UI_COL_FACE, 0);
+    lv_obj_set_style_bg_opa(p->panel, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(p->panel, LV_OBJ_FLAG_SCROLLABLE);
 
     /* Positions are pixels on a 720 high display, scaled. */
     static const struct { int pct; const char *hdr; } sect[] = {
         { 80, "THRESHOLDS" }, { 226, "OUTPUTS" }, { 300, "DATA" }, { 452, "CAN" },
     };
     for (size_t i = 0; i < sizeof sect / sizeof sect[0]; i++) {
-        lv_obj_t *l = add_label(&lv_font_montserrat_14, UI_COL_COOL, h * sect[i].pct / 720);
+        lv_obj_t *l = add_label(p->panel, &lv_font_montserrat_14, UI_COL_COOL, h * sect[i].pct / 720);
         lv_label_set_text(l, sect[i].hdr);
     }
     static const struct { int pct; int big; } pos[R_COUNT] = {
@@ -66,31 +51,32 @@ void page_detail_create(lv_obj_t *parent)
         [R_CAN1] = { 474, 0 },  [R_CAN2] = { 510, 0 },  [R_CAN3] = { 546, 0 },
     };
     for (int i = 0; i < R_COUNT; i++) {
-        g_row[i].l = add_label(pos[i].big ? &lv_font_montserrat_24 : &lv_font_montserrat_20,
+        p->row[i].l = add_label(p->panel, pos[i].big ? &lv_font_montserrat_24 : &lv_font_montserrat_20,
                                UI_COL_TEXT, h * pos[i].pct / 720);
-        g_row[i].txt[0] = '\0';
+        p->row[i].txt[0] = '\0';
     }
-    g_have_t = false;
-    g_shown = false;
-    lv_obj_add_flag(g_panel, LV_OBJ_FLAG_HIDDEN);
+    p->have_t = false;
+    p->shown = false;
+    lv_obj_add_flag(p->panel, LV_OBJ_FLAG_HIDDEN);
 }
 
-void page_detail_show(bool on)
+void page_detail_show(cooler_ui_t *ui, bool on)
 {
-    g_shown = on;
-    g_have_t = false;           /* refresh on the next update */
+    page_detail_t *p = &ui->detail;
+    p->shown = on;
+    p->have_t = false;           /* refresh on the next update */
     if (on) {
-        lv_obj_remove_flag(g_panel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(p->panel, LV_OBJ_FLAG_HIDDEN);
     } else {
-        lv_obj_add_flag(g_panel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(p->panel, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
-static void set_row(int i, const char *s)
+static void set_row(page_detail_t *p, int i, const char *s)
 {
-    if (strcmp(s, g_row[i].txt) != 0) {
-        snprintf(g_row[i].txt, sizeof g_row[i].txt, "%s", s);
-        lv_label_set_text(g_row[i].l, g_row[i].txt);
+    if (strcmp(s, p->row[i].txt) != 0) {
+        snprintf(p->row[i].txt, sizeof p->row[i].txt, "%s", s);
+        lv_label_set_text(p->row[i].l, p->row[i].txt);
     }
 }
 
@@ -140,16 +126,17 @@ static const char *band_text(cooler_band_t b)
     return "?";
 }
 
-void page_detail_update(const ui_model_t *m)
+void page_detail_update(cooler_ui_t *ui, const ui_model_t *m)
 {
-    if (!g_shown) {
+    page_detail_t *p = &ui->detail;
+    if (!p->shown) {
         return;
     }
-    if (g_have_t && (uint32_t)(m->now_ms - g_last_ms) < REFRESH_MS) {
+    if (p->have_t && (uint32_t)(m->now_ms - p->last_ms) < REFRESH_MS) {
         return;
     }
-    g_have_t = true;
-    g_last_ms = m->now_ms;
+    p->have_t = true;
+    p->last_ms = m->now_ms;
 
     const cooler_cfg_t *c = m->cfg;
     const cooler_status_t *st = m->st;
@@ -157,28 +144,28 @@ void page_detail_update(const ui_model_t *m)
 
     snprintf(b, sizeof b, "cool <%d   hot >=%d   too hot >=%d", c->cool_max, c->hot_min,
              c->too_hot_min);
-    set_row(R_TH1, b);
+    set_row(p, R_TH1, b);
     snprintf(b, sizeof b, "pump on %d / off %d   fan on %d / off %d", c->pump_on, c->pump_off,
              c->fan_on, c->fan_off);
-    set_row(R_TH2, b);
+    set_row(p, R_TH2, b);
     snprintf(b, sizeof b, "stale %lu ms   gauge max %d", (unsigned long)c->stale_ms, c->gauge_max);
-    set_row(R_TH3, b);
+    set_row(p, R_TH3, b);
 
     dur_text(t1, sizeof t1, m->now_ms - st->pump_changed_ms);
     dur_text(t2, sizeof t2, m->now_ms - st->fan_changed_ms);
     snprintf(b, sizeof b, "pump %s %s   fan %s %s", st->pump_on ? "ON" : "OFF", t1,
              st->fan_on ? "ON" : "OFF", t2);
-    set_row(R_OUT, b);
+    set_row(p, R_OUT, b);
 
     age_text(t1, sizeof t1, st->sample_age_ms);
     snprintf(b, sizeof b, "frame %s ago   samples %lu", t1, (unsigned long)st->sample_count);
-    set_row(R_DATA1, b);
+    set_row(p, R_DATA1, b);
     if (st->have_valid) {
         snprintf(b, sizeof b, "min %d \xC2\xB0" "C   max %d \xC2\xB0" "C", st->min_c, st->max_c);
     } else {
         snprintf(b, sizeof b, "min -   max -");
     }
-    set_row(R_DATA2, b);
+    set_row(p, R_DATA2, b);
     if (st->have_valid) {
         age_text(t2, sizeof t2, st->valid_age_ms);
         snprintf(b, sizeof b, "motor %d \xC2\xB0" "C (%s)  %s  %s", st->motor_c, t2,
@@ -186,19 +173,19 @@ void page_detail_update(const ui_model_t *m)
     } else {
         snprintf(b, sizeof b, "motor -  %s  %s", src_text(st->src), band_text(st->band));
     }
-    set_row(R_DATA3, b);
+    set_row(p, R_DATA3, b);
 
     snprintf(b, sizeof b, "rx %lu   overruns %lu   errors %lu", (unsigned long)m->can.rx_frames,
              (unsigned long)m->can.rx_overruns, (unsigned long)m->can.bus_errors);
-    set_row(R_CAN1, b);
+    set_row(p, R_CAN1, b);
     snprintf(b, sizeof b, "tec %u   rec %u   bus-off %s", (unsigned)m->can.tec,
              (unsigned)m->can.rec, m->can.bus_off ? "YES" : "no");
-    set_row(R_CAN2, b);
+    set_row(p, R_CAN2, b);
     if (m->bitrate != 0) {
         snprintf(rate, sizeof rate, "%lu kbit/s", (unsigned long)(m->bitrate / 1000u));
     } else {
         snprintf(rate, sizeof rate, "%s", c->can_bitrate == 0 ? "auto (probing)" : "n/a");
     }
     snprintf(b, sizeof b, "bitrate %s   COB-ID 0x%lX", rate, (unsigned long)c->cob_id);
-    set_row(R_CAN3, b);
+    set_row(p, R_CAN3, b);
 }
