@@ -175,6 +175,27 @@ void sim_set_extra_key_cb(void (*cb)(char key, void *ctx), void *ctx)
     g_xkey_ctx = ctx;
 }
 
+static int32_t g_ptr_x, g_ptr_y;
+static bool    g_ptr_down;
+
+static void pointer_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    (void)indev;
+    data->point.x = g_ptr_x;
+    data->point.y = g_ptr_y;
+    data->state   = g_ptr_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+lv_indev_t *sim_display_add_pointer(void)
+{
+    lv_indev_t *indev = lv_indev_create();
+    if (indev) {
+        lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+        lv_indev_set_read_cb(indev, pointer_read_cb);
+    }
+    return indev;
+}
+
 bool sim_poll_events(void (*on_key)(char key, void *ctx), void *ctx)
 {
     SDL_Event e;
@@ -186,6 +207,19 @@ bool sim_poll_events(void (*on_key)(char key, void *ctx), void *ctx)
         if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT &&
             g_click_cb) {
             g_click_cb(g_click_ctx);
+        }
+        {
+            const int zoom = g_cfg.zoom > 0 ? g_cfg.zoom : 1;
+            if (e.type == SDL_MOUSEMOTION) {
+                g_ptr_x = e.motion.x / zoom;
+                g_ptr_y = e.motion.y / zoom;
+            } else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+                if (e.button.button == SDL_BUTTON_LEFT) {
+                    g_ptr_x    = e.button.x / zoom;
+                    g_ptr_y    = e.button.y / zoom;
+                    g_ptr_down = e.type == SDL_MOUSEBUTTONDOWN;
+                }
+            }
         }
         if (e.type == SDL_KEYDOWN) {
             switch (e.key.keysym.sym) {

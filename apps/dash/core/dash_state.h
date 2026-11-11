@@ -41,8 +41,18 @@ typedef struct {
     cooler_status_t disp;       /* st aged for display; see dash_cool_status */
 } dash_cool_t;
 
+/* The latest "rep" line seen; `seq` counts them, so a caller notices a new one. */
+typedef struct {
+    uint32_t seq;
+    dash_link_id_t from;
+    uint32_t id;
+    int rc;
+    char text[96];
+} dash_rep_t;
+
 typedef struct {
     dash_link_t link[DASH_LINK_COUNT];
+    dash_rep_t last_rep;
     dash_cool_t cool[2];
     system_model_t bms;
     bool have_bms;

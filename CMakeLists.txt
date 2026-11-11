@@ -340,6 +340,10 @@ if(SDL2_FOUND)
     target_include_directories(test_dash_ui PRIVATE lib/test)
     target_link_libraries(test_dash_ui PRIVATE dash_ui)
     add_test(NAME dash_ui COMMAND test_dash_ui)
+
+    add_executable(sim_dash apps/dash/port/sim/main_dash.c)
+    target_link_libraries(sim_dash PRIVATE dash_ui lier_host lvgl m)
+    target_compile_definitions(sim_dash PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
 else()
     message(WARNING "SDL2 not found - the GUI simulator will not be built. "
                     "Install it with: sudo apt install libsdl2-dev")

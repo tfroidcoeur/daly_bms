@@ -282,9 +282,26 @@ static void test_cmd_ids(void)
     CHECK_EQ(dash_cmd_line(&d, "x", a, 8, NULL), 0);
 }
 
+static void test_rep(void)
+{
+    dash_state_t d;
+    dash_init(&d, 0);
+    CHECK_EQ(d.last_rep.seq, 0);
+    dash_on_line(&d, DASH_LINK_COOL_L, "{\"t\":\"rep\",\"id\":7,\"rc\":-2,\"text\":\"bad\"}", 10);
+    CHECK_EQ(d.last_rep.seq, 1);
+    CHECK(d.last_rep.from == DASH_LINK_COOL_L && d.last_rep.id == 7 && d.last_rep.rc == -2);
+    CHECK(strcmp(d.last_rep.text, "bad") == 0);
+    dash_on_line(&d, DASH_LINK_COOL_R, "{\"t\":\"rep\",\"id\":8}", 20);   /* no rc: ignored */
+    CHECK_EQ(d.last_rep.seq, 1);
+    dash_on_line(&d, DASH_LINK_BMS, "{\"t\":\"rep\",\"id\":1,\"rc\":0}", 30);
+    CHECK_EQ(d.last_rep.seq, 2);
+    CHECK(d.last_rep.from == DASH_LINK_BMS && d.last_rep.text[0] == '\0');
+}
+
 int main(void)
 {
     static const struct { const char *name; void (*fn)(void); } tests[] = {
+        { "rep",                test_rep },
         { "layout 1920x720",    test_layout_1920x720 },
         { "layout 1280x480",    test_layout_1280x480 },
         { "cycle views",        test_cycle_views },

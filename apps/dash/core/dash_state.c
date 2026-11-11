@@ -95,8 +95,18 @@ void dash_on_line(dash_state_t *d, dash_link_id_t from, const char *line, uint32
     } else if (lj_type_is(line, "cfg")) {
         if (bms_link || !cooler_link_decode_cfg(line, &c->cfg)) l->dropped++;
         else c->have_cfg = true;
+    } else if (lj_type_is(line, "rep")) {
+        long long id = 0, rc = 0;
+        dash_rep_t *r = &d->last_rep;
+        if (lj_get_int(line, "id", &id) && lj_get_int(line, "rc", &rc)) {
+            r->from = from;
+            r->id = (uint32_t)id;
+            r->rc = (int)rc;
+            if (!lj_get_str(line, "text", r->text, sizeof r->text)) r->text[0] = '\0';
+            r->seq++;
+        }
     }
-    /* rep and anything else: link activity only */
+    /* anything else: link activity only */
 }
 
 void dash_tick(dash_state_t *d, uint32_t now_ms)

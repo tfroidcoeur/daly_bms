@@ -43,6 +43,12 @@ void sim_set_click_cb(void (*cb)(void *ctx), void *ctx);
  */
 void sim_set_extra_key_cb(void (*cb)(char key, void *ctx), void *ctx);
 
+/*
+ * Create an LVGL pointer indev fed from the SDL left mouse button and motion
+ * (window coordinates divided by the zoom). Call after sim_display_init.
+ */
+lv_indev_t *sim_display_add_pointer(void);
+
 /* Write the visible area of the current framebuffer to a binary PPM. */
 bool sim_screenshot(const char *path);
 
