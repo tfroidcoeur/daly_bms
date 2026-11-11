@@ -23,6 +23,7 @@ int main(void)
     run("canrate", tests_canrate);
     run("alarm", tests_alarm);
     run("cmd", tests_cmd);
+    run("link", tests_link);
 
     printf("\n%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

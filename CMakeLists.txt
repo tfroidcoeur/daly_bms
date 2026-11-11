@@ -34,6 +34,7 @@ add_library(lier_common STATIC
     lib/console/cmd.c
     lib/link/link_line.c
     lib/link/link_json.c
+    lib/link/link_node.c
 )
 target_include_directories(lier_common PUBLIC lib/can lib/input lib/console lib/link)
 
@@ -117,6 +118,7 @@ add_library(cooler_core STATIC
     apps/cooler/core/cooler_cmd.c
     apps/cooler/core/cooler_cfg_text.c
     apps/cooler/core/backlight_policy.c
+    apps/cooler/core/cooler_link.c
 )
 target_include_directories(cooler_core PUBLIC apps/cooler/core lib/can lib/console)
 target_link_libraries(cooler_core PUBLIC lier_common)
@@ -129,6 +131,7 @@ add_executable(test_cooler
     apps/cooler/tests/test_canrate.c
     apps/cooler/tests/test_alarm.c
     apps/cooler/tests/test_cmd.c
+    apps/cooler/tests/test_link.c
 )
 target_link_libraries(test_cooler PRIVATE cooler_core)
 target_include_directories(test_cooler PRIVATE lib/test)
