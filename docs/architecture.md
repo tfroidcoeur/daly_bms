@@ -15,7 +15,8 @@ end.
 the same with the CM5 unplugged, crashed or still booting.**
 
 Everything the winch needs - cooling, and the battery as the winch controller
-sees it - lives on ESP32-P4s. The CM5 shows what they
+sees it - lives on three ESP32-S3 nodes: two for cooling and one for the
+battery. The CM5 shows what they
 report and passes on what the operator asks for. Every rule in
 [Fail-safe rules](#fail-safe-rules) follows from this one.
 
@@ -26,12 +27,12 @@ report and passes on what the operator asks for. Every rule in
                     |             |
   ==================+=============+================+=============+===========  main CAN 500 kbit/s
         |                 |                        |             |
-  P4 cooling L      P4 cooling R              Controller     Arduino UNO
+  S3 cooling L      S3 cooling R              Controller     Arduino UNO
   (listen-only)     (listen-only)             Sonke          cable distributor
    pump, fan,        pump, fan,                   ^
                                                   | 0x355 / 0x356 (Victron BMS frames)
         |                 |                        |
-        |                 |                   P4 BMS --TWAI1--+-- xcvr 1 -- CAN 250k -- Daly #1 -- uart -- pack 1
+        |                 |                   S3 BMS --TWAI---+-- xcvr 1 -- CAN 250k -- Daly #1 -- uart -- pack 1
         |                 |                     |             +-- xcvr 2 -- CAN 250k -- Daly #2 -- uart -- pack 2
         |                 |                     |             +-- xcvr 3 -- CAN 250k -- Daly #3 -- uart -- pack 3
         |                 |                     |
@@ -43,26 +44,29 @@ report and passes on what the operator asks for. Every rule in
   |                                                   |-- HDMI/DSI -- wide dashboard screen
   +---------------------------------------------------+
 
-  P4 BMS -- Wi-Fi (ESP32-C5 on the board) -- BMS web UI, club website reporting
+  S3 BMS -- Wi-Fi (built in, PCB antenna) -- BMS web UI, club website reporting
+  S3 BMS: one TWAI controller, switched between the main-bus transceiver and
+          the three Daly transceivers
 ```
 
 | Node | Does | Needs the CM5 |
 |---|---|---|
-| **P4 cooling L** | Reads Sevcon L's motor temperature (TPDO2, `0x281`) on the main bus, runs pump and fan. | No |
-| **P4 cooling R** | Same for Sevcon R (`0x282`). Same firmware, side chosen in NVS. | No |
-| **P4 BMS** | Polls the three Dalys, builds the bank model, sends the Victron BMS frames to the winch controller on the main bus. Serves the BMS web UI and reports to the club website over Wi-Fi, also with the winch switched off, running from the battery. | No |
+| **S3 cooling L** | Reads Sevcon L's motor temperature (TPDO2, `0x281`) on the main bus, runs pump and fan. | No |
+| **S3 cooling R** | Same for Sevcon R (`0x282`). Same firmware, side chosen in NVS. | No |
+| **S3 BMS** | Polls the three Dalys, builds the bank model, sends the Victron BMS frames to the winch controller on the main bus. Serves the BMS web UI and reports to the club website over Wi-Fi, also with the winch switched off, running from the battery. | No |
 | **CM5** | Wide dashboard with USB touch. | - |
 
-The P4 has no radio, so the BMS P4 sits on a board that carries an ESP32-C5
-for Wi-Fi (reached through `esp_wifi_remote`). Reporting lives on the BMS P4
-rather than the CM5 so the club website keeps getting battery data while the
-winch, and with it the CM5, is off. It connects through the club's Wi-Fi
-router.
+The BMS node is an ESP32-S3 on a WROOM module with a PCB antenna, the same
+chip and module the current BMS screen runs on. Wi-Fi is built in, and the
+current screen's onboard antenna already holds a solid connection to the club
+router from roughly the same spot. The node must not go in a metal box.
+Reporting lives on the BMS node rather than the CM5 so the club website keeps
+getting battery data while the winch, and with it the CM5, is off.
 
 The two cooling controllers stay separate for redundancy: one failing does not
-take the other side with it. Neither depends on the BMS P4.
+take the other side with it. Neither depends on the BMS node.
 
-All three P4s are headless. The display code in `apps/cooler/port/esp32p4`
+All three nodes are headless. The display code in `apps/cooler/port/esp32p4`
 (panel, backlight dimming, LVGL) is not part of the production build any more;
 its UI moves to the CM5.
 
@@ -71,35 +75,37 @@ its UI moves to the CM5.
 ### Main CAN, 500 kbit/s
 
 Sevcon L and R, Controller Sonke, the Arduino UNO cable distributor, the two
-cooling P4s and the BMS P4.
+cooling nodes and the BMS node.
 
-New traffic from this design is only the BMS P4's `0x355`/`0x356`, once a
+New traffic from this design is only the BMS node's `0x355`/`0x356`, once a
 second (see [core-design.md](bms/core-design.md#the-virtual-bms)). In CANopen
 terms those IDs are RPDO2 of nodes `0x55`/`0x56`; nothing on the bus is known
 to use them, but check against the Sevcon and Sonke configurations.
 
-The cooling P4s stay **listen-only**: everything they report goes to the CM5
+The cooling nodes stay **listen-only**: everything they report goes to the CM5
 over serial, so they never transmit on the vehicle bus. The CM5 is **not** on
 this bus at all.
 
-That leaves the BMS P4 as the only node of this design that transmits on the
-vehicle bus, so a misbehaving BMS P4 is the one way this design can disturb
+That leaves the BMS node as the only node of this design that transmits on the
+vehicle bus, so a misbehaving BMS node is the one way this design can disturb
 the winch. The CAN error handling (error passive, then bus-off) limits the
 damage. **Accepted risk**, decided 2026-11-11.
 
-**Winch off, BMS P4 still running.** The BMS P4 runs from the battery and keeps
+**Winch off, BMS node still running.** The BMS node runs from the battery and keeps
 sending `0x355`/`0x356` with every other node unpowered. Nothing acknowledges
-the frames, so the controller retransmits each one without end: it goes error
-passive and stays there (an unacknowledged frame does not drive it to bus-off),
-and the bus is busy with nobody on it. This is a **normal state**, not a fault:
+the frames. The node's one controller only visits the main bus for a slot of
+at most 5 ms a second (see [Daly buses](#daly-buses-250-kbits-one-per-pack)),
+and whatever is still unacknowledged when the slot ends is dropped, not
+retransmitted for ever. `twai_link_send_victron()` in
+`apps/bms/port/esp32/main/bms_can.c` already works this way and logs once
+every 60 unanswered slots. This is a **normal state**, not a fault:
 
-- the firmware must not treat error passive or a full TX queue as an error to
-  report or reset over, and must never block on sending;
-- the pending frame is acknowledged as soon as another node powers up, and the
-  next ones follow normally;
-- the cost is the transceiver driving the bus most of the time, some tens of
-  mA from the battery. If the standby measurement says that matters, stop the
-  Victron frames while no other node has been heard for a few seconds.
+- the firmware must not treat an unanswered slot as an error to report or
+  reset over, and a slot never takes longer than its 5 ms;
+- once another node powers up, the next slot's frames are acknowledged
+  normally;
+- the transceiver drives the bus for at most 5 ms a second, so the battery
+  cost is negligible.
 
 `COOLER_DEFAULT_CAN_BITRATE` is still 250000 and must become 500000 (or the
 bus probe left on auto).
@@ -107,30 +113,53 @@ bus probe left on auto).
 ### Daly buses, 250 kbit/s, one per pack
 
 Each Daly sits on its own point-to-point bus with its own transceiver at the
-BMS P4. The P4 has three TWAI controllers:
+BMS node. The S3 has one TWAI controller, which it switches between four
+transceivers:
 
-| Controller | Use |
-|---|---|
-| TWAI0 | Main bus, 500 kbit/s, permanently attached. |
-| TWAI1 | Daly #1, #2 and #3, switched between three transceivers. |
-| TWAI2 | Spare. |
+| Transceiver | Bit rate | Controller attached |
+|---|---|---|
+| Main bus | 500 kbit/s | Once a second, for a slot of at most 5 ms, to send `0x355`/`0x356`. |
+| Daly #1, #2, #3 | 250 kbit/s | In turn, for one Daly request and its reply at a time. |
 
-TWAI1 is switched the way the S3 display already moves its one controller to
-the Victron transceiver (`apps/bms/port/esp32/main/bms_can.c`). It is an easier
-case than that one:
+The current S3 screen already switches its one controller between two
+transceivers, the pack bus and the Victron bus
+(`apps/bms/port/esp32/main/bms_can.c`). This design takes the same switching
+to four.
 
-- The poller already talks to one pack at a time, round-robin, one request
-  every 40 ms ([daly-can-protocol.md](bms/hardware/daly-can-protocol.md#polling-strategy)).
-  Selecting a pack becomes "route TWAI1 to that pack's transceiver" instead of
-  "address the request to that pack".
-- A Daly only speaks when asked, so nothing is lost on the buses that are not
-  selected.
-- All three buses run at 250 kbit/s, so a switch only changes the pin routing,
-  not the bit timing. Whether IDF 5.5's TWAI driver allows rerouting the pins
-  without reinstalling it is to be tried; reinstalling, as the S3 does, works
-  regardless.
-- Switch only after the request's replies are in. The longest, `0x95`, is up to
-  16 frames, about 8 ms at 250 kbit/s, well inside the 40 ms slot.
+**Timing.**
+
+- **Daly to Daly.** The poller already talks to one pack at a time, one
+  request every 40 ms
+  ([daly-can-protocol.md](bms/hardware/daly-can-protocol.md#polling-strategy)).
+  The 40 ms gap is sized for the longest reply, `0x95`: up to 16 frames,
+  about 8 ms at 250 kbit/s. The controller switches to a pack's transceiver
+  just before sending that pack's request. The previous reply is finished by
+  then, so no reply is ever cut off. The poller's schedule and its full round
+  of about 1.1 s do not change.
+- **All three Daly buses run at 250 kbit/s,** so a Daly-to-Daly switch only
+  changes the pin routing, not the bit timing. Whether IDF 5.5's TWAI driver
+  can reroute the pins without being reinstalled is to be tried. Reinstalling
+  it, as the Victron slot does, works either way.
+- **Main-bus slot.** Two frames take about 0.5 ms at 500 kbit/s. The slot is
+  capped at 5 ms, including both driver reinstalls (to 500 kbit/s and back),
+  and fits in the idle part of a 40 ms gap. Run it right before a Daly
+  request, so it never lands on a reply. If it did, one reply frame would be
+  lost and the next round would read it again, about 1.1 s later.
+- **Not measured yet:** how long one driver reinstall takes on the S3. It is
+  expected well under 1 ms; check on the bench.
+- Each pack still hears a request about every 120 ms, so the packs stay
+  awake as they do today.
+
+**Buses not selected.** A Daly only speaks when asked, so nothing is lost on
+the buses that are not selected. If one did send unasked, the frame would go
+unacknowledged. That Daly would go error passive and stay there, because an
+unacknowledged frame never drives a node to bus-off, and it recovers once the
+node acknowledges its frames again. On the main bus the BMS node only
+transmits, so what it misses while away does not matter.
+
+**What it gives up** against a chip with three controllers, such as the
+ESP32-P4: there is no spare controller, and the BMS node cannot listen on
+the main bus. Nothing in this design needs either.
 
 Wiring rules, from the S3's experience
 ([wiring.md](bms/hardware/wiring.md#second-bus-for-the-victron-frames)):
@@ -142,16 +171,16 @@ Wiring rules, from the S3's experience
   firmware while that bus is not selected (`hold_recessive()`).
 - **Each bus its own twisted pair**, 120 ohm at both ends.
 
-The BMS P4 therefore needs four CAN transceivers (8 GPIOs) and one UART for
+The BMS node therefore needs four CAN transceivers (8 GPIOs) and one UART for
 the CM5; see [Node hardware](#node-hardware).
 
 ## CM5 links
 
-One serial link per P4, point to point. No P4 relays another's data, so the
-three stay independent of each other, and the CM5 cannot disturb the vehicle
-bus.
+One serial link per node, point to point. No node relays another's data, so
+the three stay independent of each other, and the CM5 cannot disturb the
+vehicle bus.
 
-| P4 | CM5 UART | CM5 GPIO TX / RX | Overlay |
+| Node | CM5 UART | CM5 GPIO TX / RX | Overlay |
 |---|---|---|---|
 | BMS | UART0 | 14 / 15 | `dtoverlay=uart0-pi5` |
 | Cooling L | UART2 | 4 / 5 | `dtoverlay=uart2-pi5` |
@@ -169,83 +198,90 @@ and fan motors, or between boards with separate supplies, gets an RS-422
 module at each end: differential signalling rides out the noise and the
 ground offset. The choice is per link and changes no firmware. RS-422 modules
 must be 3.3 V parts (MAX3490, SN65HVD33); the common MAX490 modules run on 5 V
-and put 5 V on the P4's RX pin.
+and put 5 V on the node's RX pin.
 
-On the P4 side the link is a UART of its own, not the console. The ESP-IDF
+On the node side the link is a UART of its own, not the console. The ESP-IDF
 console stays on USB for bring-up and service.
 
 ## Node hardware
 
-**No custom PCB.** Every node is an off-the-shelf ESP32-P4 board plus
+**No custom PCB.** Every node is an off-the-shelf ESP32 board plus
 ready-made modules, joined by wires. A 5 V supply is available on the winch.
 
-**Board: Waveshare ESP32-P4-NANO-WIFI6-DB**, the same for all three nodes, so
-one spare fits anywhere. It carries an ESP32-C5-MINI-1U (Wi-Fi 6, 2.4 and
-5 GHz) with an **external antenna** connector, which the BMS node needs to
-reach the club router from inside the winch; the cooling nodes leave it
-unused. The plain ESP32-P4-NANO (ESP32-C6) works too, but check its antenna
-before relying on it in a closed box.
+**Board: Espressif ESP32-S3-DevKitC-1-N16R8, the same for all three nodes,**
+so one spare fits anywhere. It carries an ESP32-S3-WROOM-1-N16R8, the same
+module as the current BMS screen, so the existing BMS port's flash layout,
+PSRAM use and Wi-Fi carry over unchanged. Take the WROOM-1 (PCB antenna), not
+the WROOM-1U, which needs an external antenna. It has 2.54 mm headers and a
+5 V input pin. The cooling nodes leave Wi-Fi off.
+
+The ESP32-P4 was the cooler's chip only because the 4" display board it was
+developed on carries one. With the display moved to the CM5, a cooling node
+needs one CAN controller (listen-only, never switched), two outputs and a
+UART, which the S3 has.
 
 | Part | BMS node | Cooling node | Notes |
 |---|---|---|---|
-| ESP32-P4-NANO-WIFI6-DB | 1 | 1 | 5 V in through the header or the PoE power input. |
+| ESP32-S3-DevKitC-1-N16R8 | 1 | 1 | 5 V in on the 5V pin. |
 | CAN transceiver module, 3.3 V | 4 | 1 | SN65HVD230, TJA1051T/3 or TCAN1042V. Not TJA1050: 5 V. |
 | ULN2003 driver module | - | 1 | Drives the existing pump and fan relays. |
 | RS-422 module, 3.3 V | 0 or 1 | 0 or 1 | Only on a link that needs it, see [CM5 links](#cm5-links). Plus one at the CM5 end. |
 
 ### Pin plan
 
-From Waveshare's GPIO allocation table for the WIFI6-DB: GPIO2-5, 20-27,
-32-33 and 46-48 go to the header with nothing else on them. GPIO24-27 are the
-second USB port's pins and GPIO2-5 the pad JTAG, both unused here (debugging
-goes over the USB-C port). Avoided: GPIO0-1 (32 kHz crystal), 6 and 14-19
-(the C5), 7-8 (I2C), 9-13 (audio), 28-31, 34-35 and 49-52 (Ethernet), 36
-(strapping), 37-38 (UART0, the USB console), 39-45 (SD card), 53-54. **Check
-every pin against the board's pin diagram before wiring.**
+Usable header pins: GPIO1, 2, 4-18, 21, 38-42, 47 and 48. Avoided: GPIO0, 3,
+45 and 46 (boot straps), 19-20 (USB), 26-37 (flash and octal PSRAM; 35-37
+reach the header but the PSRAM on an R8 module uses them), 43-44 (UART0 to
+the USB-UART bridge, the console). The RGB LED is on GPIO48 on board v1.0 and
+GPIO38 on v1.1; leave that one free.
+
+The main bus and the CM5 link are on the same pins on every node.
 
 | Signal | BMS node | Cooling node |
 |---|---|---|
-| Main bus CAN TX / RX (TWAI0) | GPIO20 / GPIO21 | GPIO20 / GPIO21 |
-| Daly #1 transceiver D / R | GPIO22 / GPIO23 | - |
-| Daly #2 transceiver D / R | GPIO32 / GPIO33 | - |
-| Daly #3 transceiver D / R | GPIO46 / GPIO47 | - |
-| CM5 link UART TX / RX | GPIO2 / GPIO3 | GPIO2 / GPIO3 |
-| Pump (ULN2003 IN1) | - | GPIO22 |
-| Fan (ULN2003 IN2) | - | GPIO23 |
-| Spare | GPIO4, 5, 48, 24-27 | the rest |
+| Main bus transceiver D / R | GPIO4 / GPIO5 | GPIO4 / GPIO5 |
+| Daly #1 transceiver D / R | GPIO6 / GPIO7 | - |
+| Daly #2 transceiver D / R | GPIO15 / GPIO16 | - |
+| Daly #3 transceiver D / R | GPIO17 / GPIO18 | - |
+| CM5 link, UART1 TX / RX | GPIO12 / GPIO13 | GPIO12 / GPIO13 |
+| Pump (ULN2003 IN1) | - | GPIO8 |
+| Fan (ULN2003 IN2) | - | GPIO9 |
+| Spare | GPIO1, 2, 8-11, 14, 21, 39-42, 47, and 38 or 48 | the rest |
 
-TWAI1 is routed in turn to one Daly pair at a time; the other two D pins are
-driven high as GPIOs.
+On the BMS node the controller is routed to one transceiver at a time; the
+other three D pins are driven high as GPIOs. **Check every pin against the
+board's pin diagram before wiring.**
 
 ### Wiring with modules
 
-- **3.3 V modules only.** No P4 pin is 5 V tolerant: no TJA1050 CAN modules,
+- **3.3 V modules only.** No ESP32 pin is 5 V tolerant: no TJA1050 CAN modules,
   no MAX490 RS-422 modules. Power the CAN modules from the board's 3V3.
 - **Termination resistors.** Most CAN modules come with 120 ohm fitted. Keep
   it on the three Daly modules (each Daly bus is terminated at both ends);
   remove it on the main-bus modules unless that node is at an end of the bus.
 - **D pull-ups.** Solder a 10k from D to 3V3 on each Daly module (and the
   BMS node's main-bus module), unless the transceiver's datasheet shows an
-  internal pull-up on D, so the bus stays recessive while the P4 is in reset.
+  internal pull-up on D, so the bus stays recessive while the board is in
+  reset.
 - **One wire per R.** Each Daly module's R has its own wire to its own GPIO;
   never join two.
 - **Connectors.** No loose Dupont jumpers: crimped housings with latches
   (JST-XH or similar), or soldered, glued and strain-relieved.
-- **Ground.** P4, modules, ULN2003 and relay coil supply share one ground.
+- **Ground.** Board, modules, ULN2003 and relay coil supply share one ground.
 
 ### Link protocol (proposal)
 
 Newline-delimited JSON, one message per line, both directions, 115200 baud to
 start with.
 
-- **P4 to CM5, unasked, periodic.** The BMS P4 sends the bank snapshot once a
+- **Node to CM5, unasked, periodic.** The BMS node sends the bank snapshot once a
   second in the format the club website already takes
   ([remote-protocol.md](bms/remote-protocol.md), `apps/bms/core/snapshot_json.c`),
   about 1.5 kB, the same document it sends the club website, so the CM5 can
   show it with the same parser. The CM5 does not forward it. The cooling
-  P4s send their state (temperatures, outputs, alarm, mode) a few times a
+  cooling nodes send their state (temperatures, outputs, alarm, mode) a few times a
   second.
-- **CM5 to P4: commands**, the same ones the console takes today
+- **CM5 to node: commands**, the same ones the console takes today
   (`cfg set <key> <value>`, `out pump|fan on|off|auto`, `status`; see
   `apps/cooler/core/cooler_cmd.h`), carried with an id the reply echoes.
 - **Heartbeat** both ways, so each end can show the other as gone.
@@ -257,41 +293,42 @@ on the cable; if a CRC proves necessary it goes at the end of the line.
 
 ## Fail-safe rules
 
-1. **No P4 waits for the CM5.** Not at boot, not later. A missing CM5
-   heartbeat is shown nowhere but on the CM5 itself, and changes no P4's
+1. **No node waits for the CM5.** Not at boot, not later. A missing CM5
+   heartbeat is shown nowhere but on the CM5 itself, and changes no node's
    behaviour.
 2. **Every command from the CM5 expires.** Manual overrides already time out
    (`COOLER_DEFAULT_OVERRIDE_MS`, 10 min). A future command that changes
    behaviour gets the same treatment.
-3. **Settings live on the P4.** A setting changed on the dashboard is written
-   to the P4's NVS by the P4; the CM5 holds no setting a P4 needs.
+3. **Settings live on the node.** A setting changed on the dashboard is
+   written to the node's NVS by the node; the CM5 holds no setting a node
+   needs.
 4. **Alarms are shown on the CM5 only.** No node sounds a buzzer or lamp, for
    cooling or for the battery. With the screen off nobody is warned, and that is
-   accepted (2026-11-11): the cooling P4s force pump and fan ON on every fault
+   accepted (2026-11-11): the cooling nodes force pump and fan ON on every fault
    they can see, each Daly cuts off its own pack, and the Victron frames carry
    no alarm (`0x35A`) or limits (`0x351`). The screen shows alarms and can
    acknowledge them.
-5. **The winch controller's battery data comes from the BMS P4 only.** With no
+5. **The winch controller's battery data comes from the BMS node only.** With no
    pack online the Victron frames stop and the controller times the battery
    out, as today.
-6. **The cooling controllers do not depend on the BMS P4,** or on each other.
+6. **The cooling controllers do not depend on the BMS node,** or on each other.
    L and R do not watch each other either: each side looks after itself.
-7. **A dead cooling P4 means cooling ON.** The firmware already forces pump and
+7. **A dead cooling node means cooling ON.** The firmware already forces pump and
    fan ON for every fault it can see (stale or missing temperature, bus-off,
    bad config). This rule covers the ones it cannot: no power, held in reset,
    a boot loop, a hang until the task watchdog reboots it. See
-   [Dead P4, cooling on](#dead-p4-cooling-on).
+   [Dead node, cooling on](#dead-node-cooling-on).
 
-### Dead P4, cooling on
+### Dead node, cooling on
 
-Pump and fan are already switched by relays on the winch. The P4 drives each
+Pump and fan are already switched by relays on the winch. The node drives each
 relay coil through a ULN2003 channel (low side), and the pump or fan is wired
-through the relay's **normally closed** contact. A P4 output pin is undriven
+through the relay's **normally closed** contact. A node's output pin is undriven
 whenever the firmware is not running it - unpowered, in reset, through ROM
 boot - and a ULN2003 input left floating is off. So undriven means coil off,
 contact closed, pump or fan running:
 
-| P4 state | Pin | ULN2003 | Relay coil | Pump / fan |
+| Node state | Pin | ULN2003 | Relay coil | Pump / fan |
 |---|---|---|---|---|
 | Running, cooling OFF | high | on | energised | off |
 | Running, cooling ON | low | off | off | on |
@@ -301,21 +338,25 @@ contact closed, pump or fan running:
 - The firmware needs no change: set `COOLER_PUMP_ACTIVE_LOW` and
   `COOLER_FAN_ACTIVE_LOW` (pin low = on). The output is driven OFF first thing
   at boot, as today.
+- **Pump and fan pins.** The rule holds only if the pin stays undriven and
+  unpulled until the firmware takes it. GPIO8 and GPIO9 are not boot straps
+  and not on the USB or console UART, which toggle during boot; confirm with
+  a meter on the bench that they float through power-up, reset and ROM boot.
 - **No pull-down needed.** The ULN2003's own input resistors keep a floating
   input off. A relay or MOSFET module put in its place must do the same; not
   a "low-level trigger" opto relay module on 5 V, which a 3.3 V high does not
   switch off cleanly, and not an IRF520 module, which 3.3 V does not switch on.
 - **ULN2003 wiring.** Each output to the low side of a relay coil, the coil's
   high side to the coil supply, the module's COM to the coil supply too (its
-  built-in flyback diodes need that), GND to the P4's ground.
+  built-in flyback diodes need that), GND to the node's ground.
 - **To check on the existing relays** (open point): they must have a normally
   closed contact (terminal 87a on a 5-pin automotive relay; a 4-pin relay has
   none and has to be swapped); their coil must be switched on the ground side,
   or the wiring changes; and the coil must be rated for continuous duty, see
   the cost below.
-- **Supplies.** The relay coil may share the P4's supply: losing it closes the
+- **Supplies.** The relay coil may share the node's supply: losing it closes the
   contact and the load runs, the safe side. The *load's* supply must not: put
-  pump and fan behind their own fuse, or a blown P4 fuse stops them too.
+  pump and fan behind their own fuse, or a blown node fuse stops them too.
 - **Cost:** pump and fan run for the second or so between power-up and the
   firmware taking the pins, then the boot grace holds them off until the first
   Sevcon frame. A relay coil is energised whenever the side is cool, which is
@@ -327,17 +368,20 @@ contact closed, pump or fan running:
 
 | Where | Change |
 |---|---|
-| `apps/cooler` | Headless P4 build (no panel, backlight, LVGL); side setting in NVS; serial link to the CM5; default bitrate 500 kbit/s; outputs active low by default (dead P4 = cooling on). |
-| `apps/bms` | New headless `port/esp32p4`: TWAI1 switched over three transceivers, Victron frames on TWAI0 at 500 kbit/s, serial link to the CM5, Wi-Fi through the C5 with the web UI and club website reporting carried over from the S3 port. `core/` should not need to change. |
+| `apps/cooler` | New headless `port/esp32s3` (no panel, backlight or LVGL), built from the P4 port's CAN code (`can_source.c`, on the shared `twai_link` in `lib/esp32/lier_esp`, which already runs on the S3); side setting in NVS; serial link to the CM5; default bitrate 500 kbit/s; outputs active low by default (dead node = cooling on). `port/esp32p4` stays for the 4" display board. |
+| `apps/bms` | Headless board variant of the existing `port/esp32` (no panel) for the S3-DevKitC-1: the one controller switched over four transceivers (main bus at 500 kbit/s in the once-a-second Victron slot, the three Dalys at 250 kbit/s in turn), serial link to the CM5. Wi-Fi, web UI and club website reporting stay as they are. `core/` should not need to change. |
 | new CM5 port | LVGL on Linux (DRM/KMS, evdev touch) reusing `apps/bms/ui` and `apps/cooler/ui`; reads the three serial links. No reporting of its own. |
 
 ## Open points
 
-- **Pin plan.** Taken from Waveshare's GPIO table for the WIFI6-DB; check it
-  against the board's pin diagram, and on the bench, before wiring the winch.
+- **Pin plan.** Taken from Espressif's DevKitC-1 pin layout; check it against
+  the board's pin diagram, and on the bench, before wiring the winch.
+- **Four-way switching on the bench.** Time a driver reinstall on the S3, and
+  run the Daly polling and the Victron slot together on four transceivers
+  before trusting the timing in [Daly buses](#daly-buses-250-kbits-one-per-pack).
 - **Existing pump and fan relays.** Normally closed contact (87a), coil
   switched on the ground side, rated for continuous duty. See
-  [Dead P4, cooling on](#dead-p4-cooling-on).
+  [Dead node, cooling on](#dead-node-cooling-on).
 - **Firmware updates once installed.** The BMS node can update over Wi-Fi.
   The cooling nodes only have USB, unless updates go through the CM5 over the
   serial link.
@@ -345,12 +389,12 @@ contact closed, pump or fan running:
   that reads `0x355`/`0x356` and that it is on the main bus at 500 kbit/s.
   Confirm, and confirm nothing else uses those IDs.
 - **Sevcon data on the dashboard.** The CM5 sees the vehicle only through the
-  P4s. Anything beyond motor temperature (speed, current) means a cooling P4
+  nodes. Anything beyond motor temperature (speed, current) means a cooling node
   decodes and forwards it.
-- **BMS P4 power from the battery.** It has to keep running with the winch
+- **BMS node power from the battery.** It has to keep running with the winch
   off, so it is fed from the battery bank, not the switched winch supply.
-  Open: the converter from bank voltage to 5 V, the standby draw (P4, C5 and
-  transceivers) against the bank's capacity over a week or two parked, and
+  Open: the converter from bank voltage to 5 V, the standby draw (S3 with
+  Wi-Fi, and transceivers) against the bank's capacity over a week or two parked, and
   that polling keeps the Dalys awake
   ([daly-can-protocol.md](bms/hardware/daly-can-protocol.md#sleep-and-wake-up)).
   A slower poll and report rate while the winch is off may be needed.
