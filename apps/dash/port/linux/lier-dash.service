@@ -1,6 +1,7 @@
 [Unit]
 Description=Lier CM5 dashboard
-After=systemd-udev-settle.service
+# Restart=always with no start limit covers DRM or touch devices that appear late.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
