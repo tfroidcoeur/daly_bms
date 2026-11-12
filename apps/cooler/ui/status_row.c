@@ -30,8 +30,8 @@
 #define DROP_STEP_X  3      /* each drop starts this much right of the previous one */
 #define DROP_ROOM    (8 + (PUMP_DROPS - 1) * DROP_STEP_X)   /* extra icon width for the drops */
 #define DROP_MS      225    /* one drop, from swelling to gone */
-#define DROP_LAG     70     /* each drop starts this much after the previous one */
-#define DROP_PERIOD_MS 2050
+#define DROP_PERIOD_MS 2000 /* each drop falls once per period */
+#define DROP_LAG     (DROP_PERIOD_MS / PUMP_DROPS)   /* evenly spaced: one drop every 500 ms */
 
 static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
 {
@@ -129,7 +129,7 @@ static void drop_cb(void *obj, int32_t v)
     lv_obj_set_style_opa(o, v < 80 ? LV_OPA_COVER : (lv_opa_t)((100 - v) * 255 / 20), 0);
 }
 
-/* Each drop follows the previous one by DROP_LAG ms, so several are in the air together. */
+/* Each drop follows the previous one by DROP_LAG ms, so the drops fall at an even rhythm. */
 static void drop_animate(lv_obj_t *drop, bool on, uint32_t lag)
 {
     lv_anim_delete(drop, drop_cb);
