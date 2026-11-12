@@ -66,10 +66,12 @@ typedef struct {
 
 /* ------------------------------------------------------------ status_row.c */
 
+#define PUMP_DROPS 4
+
 typedef struct {
     lv_obj_t *icon;      /* container, rotated for the fan */
     lv_obj_t *moving;    /* animated while ON: the fan's icon, the screw's flights */
-    lv_obj_t *drop[2];   /* the pump's two water drops, falling now and then while ON; or NULL */
+    lv_obj_t *drop[PUMP_DROPS]; /* the pump's water drops, falling now and then while ON; or NULL */
     lv_obj_t *parts[12]; /* filled shapes recoloured with the state */
     int       n_parts;
     lv_obj_t *badge;
