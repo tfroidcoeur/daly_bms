@@ -29,9 +29,14 @@
 #define DROP_H       12
 #define DROP_STEP_X  3      /* each drop starts this much right of the previous one */
 #define DROP_ROOM    (8 + (PUMP_DROPS - 1) * DROP_STEP_X)   /* extra icon width for the drops */
-#define DROP_MS      225    /* one drop, from swelling to gone */
-#define DROP_PERIOD_MS 2000 /* each drop falls once per period */
-#define DROP_LAG     (DROP_PERIOD_MS / PUMP_DROPS)   /* evenly spaced: one drop every 500 ms */
+#define DROP_MS      900    /* one drop, from swelling to gone */
+#define DROP_PERIOD_MS 1500 /* each drop falls once per period */
+/*
+ * When each drop starts within the period: slightly uneven gaps (280, 480,
+ * 250, 490 ms) so the dripping looks natural; 4 x 900 / 1500 keeps 2-3 drops
+ * in view at any time.
+ */
+static const uint16_t drop_lag[PUMP_DROPS] = { 0, 280, 760, 1010 };
 
 static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
 {
@@ -129,7 +134,7 @@ static void drop_cb(void *obj, int32_t v)
     lv_obj_set_style_opa(o, v < 80 ? LV_OPA_COVER : (lv_opa_t)((100 - v) * 255 / 20), 0);
 }
 
-/* Each drop follows the previous one by DROP_LAG ms, so the drops fall at an even rhythm. */
+/* Each drop starts `lag` ms in, then repeats every DROP_PERIOD_MS. */
 static void drop_animate(lv_obj_t *drop, bool on, uint32_t lag)
 {
     lv_anim_delete(drop, drop_cb);
@@ -227,7 +232,7 @@ static void unit_update(row_unit_t *u, bool on, bool manual, lv_color_t on_col, 
         unit_animate(u->moving, on, is_fan);
         for (int i = 0; i < PUMP_DROPS; i++) {
             if (u->drop[i] != NULL) {
-                drop_animate(u->drop[i], on, i * DROP_LAG);
+                drop_animate(u->drop[i], on, drop_lag[i]);
             }
         }
     }
