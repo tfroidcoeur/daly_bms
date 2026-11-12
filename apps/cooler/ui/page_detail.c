@@ -145,16 +145,14 @@ void page_detail_update(cooler_ui_t *ui, const ui_model_t *m)
     snprintf(b, sizeof b, "cool <%d   hot >=%d   too hot >=%d", c->cool_max, c->hot_min,
              c->too_hot_min);
     set_row(p, R_TH1, b);
-    snprintf(b, sizeof b, "pump on %d / off %d   fan on %d / off %d", c->pump_on, c->pump_off,
-             c->fan_on, c->fan_off);
+    snprintf(b, sizeof b, "pump + fan on >=%d   off <=%d", c->pump_on, c->pump_off);
     set_row(p, R_TH2, b);
     snprintf(b, sizeof b, "stale %lu ms   gauge max %d", (unsigned long)c->stale_ms, c->gauge_max);
     set_row(p, R_TH3, b);
 
     dur_text(t1, sizeof t1, m->now_ms - st->pump_changed_ms);
-    dur_text(t2, sizeof t2, m->now_ms - st->fan_changed_ms);
-    snprintf(b, sizeof b, "pump %s %s   fan %s %s", st->pump_on ? "ON" : "OFF", t1,
-             st->fan_on ? "ON" : "OFF", t2);
+    snprintf(b, sizeof b, "pump + fan %s %s   %s", st->pump_on ? "ON" : "OFF", t1,
+             st->pump_ovr == OVR_ON ? "MANUAL ON" : st->pump_ovr == OVR_OFF ? "MANUAL OFF" : "AUTO");
     set_row(p, R_OUT, b);
 
     age_text(t1, sizeof t1, st->sample_age_ms);

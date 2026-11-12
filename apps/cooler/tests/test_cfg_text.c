@@ -35,7 +35,7 @@ static bool is_defaults(const cooler_cfg_t *c)
 
 static const char *const ALL[][2] = {
     {"cool_max", "30"}, {"hot_min", "60"}, {"too_hot_min", "90"},
-    {"pump_on", "45"}, {"pump_off", "-5"}, {"fan_on", "62"}, {"fan_off", "52"},
+    {"pump_on", "45"}, {"pump_off", "-5"}, 
     {"min_valid", "-45"}, {"max_valid", "200"}, {"gauge_max", "100"},
     {"cob_id", "0x182"}, {"temp_offset", "1"}, {"heatsink_offset", "-1"},
     {"can_bitrate", "auto"}, {"stale_ms", "3000"}, {"override_ms", "300000"},
@@ -87,7 +87,7 @@ static void test_format_small_buffer(void)
 {
     cooler_cfg_t a = defaults();
     const char *err;
-    CHECK(cooler_cfg_set(&a, "fan_on", "70", &err));
+    CHECK(cooler_cfg_set(&a, "pump_on", "70", &err));
     char buf[4];
     CHECK(!cooler_cfg_text_format(&a, buf, sizeof buf));
     CHECK(!cooler_cfg_text_format(&a, buf, 0));
@@ -97,7 +97,7 @@ static void test_whole_set_rejected(void)
 {
     /* pump_on=30 would be fine with pump_off=20, but 5000 is out of range. */
     cooler_cfg_t c = defaults();
-    c.fan_on = 1;                                  /* proves *out is overwritten */
+    c.pump_on = 1;                                  /* proves *out is overwritten */
     skips_t s = {0};
     cfg_load_result_t r =
         cooler_cfg_text_parse(&c, "pump_on=30\npump_off=5000\nhot_min=72\n", on_skip, &s);
@@ -124,26 +124,26 @@ static void test_unknown_and_malformed_skipped(void)
     cooler_cfg_t c = defaults();
     skips_t s = {0};
     cfg_load_result_t r =
-        cooler_cfg_text_parse(&c, "bogus=1\nfan_on=70\nnoequals\n=5\n", on_skip, &s);
+        cooler_cfg_text_parse(&c, "bogus=1\npump_on=70\nnoequals\n=5\n", on_skip, &s);
     CHECK_EQ(r.kind, CFG_LOAD_OK);
     CHECK_EQ(r.skipped, 3);
     CHECK_EQ(s.n, 3);
-    CHECK_EQ(c.fan_on, 70);
+    CHECK_EQ(c.pump_on, 70);
 }
 
 static void test_duplicates_last_wins(void)
 {
     cooler_cfg_t c = defaults();
-    cfg_load_result_t r = cooler_cfg_text_parse(&c, "fan_on=70\nfan_on=68\n", NULL, NULL);
+    cfg_load_result_t r = cooler_cfg_text_parse(&c, "pump_on=70\npump_on=68\n", NULL, NULL);
     CHECK_EQ(r.kind, CFG_LOAD_OK);
-    CHECK_EQ(c.fan_on, 68);
+    CHECK_EQ(c.pump_on, 68);
 }
 
 static void test_empty_value_and_spaces(void)
 {
     cooler_cfg_t c = defaults();
     skips_t s = {0};
-    cfg_load_result_t r = cooler_cfg_text_parse(&c, "fan_on=70\nhot_min=\n", on_skip, &s);
+    cfg_load_result_t r = cooler_cfg_text_parse(&c, "pump_on=70\nhot_min=\n", on_skip, &s);
     CHECK_EQ(r.kind, CFG_LOAD_REJECTED);           /* known key, no value: bad value */
     CHECK(is_defaults(&c));
 
@@ -153,9 +153,9 @@ static void test_empty_value_and_spaces(void)
 
     /* Spaces and tabs around key and value are ignored. */
     c = defaults();
-    r = cooler_cfg_text_parse(&c, "  fan_on = 70 \n\thot_min\t=\t72\t\n", on_skip, &s);
+    r = cooler_cfg_text_parse(&c, "  pump_on = 70 \n\thot_min\t=\t72\t\n", on_skip, &s);
     CHECK_EQ(r.kind, CFG_LOAD_OK);
-    CHECK_EQ(c.fan_on, 70);
+    CHECK_EQ(c.pump_on, 70);
     CHECK_EQ(c.hot_min, 72);
 }
 
@@ -173,18 +173,18 @@ static void test_null_and_empty(void)
 static void test_no_trailing_newline_and_crlf(void)
 {
     cooler_cfg_t c = defaults();
-    CHECK_EQ(cooler_cfg_text_parse(&c, "fan_on=70\r\nhot_min=72", NULL, NULL).kind,
+    CHECK_EQ(cooler_cfg_text_parse(&c, "pump_on=70\r\nhot_min=72", NULL, NULL).kind,
              CFG_LOAD_OK);
-    CHECK_EQ(c.fan_on, 70);
+    CHECK_EQ(c.pump_on, 70);
     CHECK_EQ(c.hot_min, 72);
 }
 
 static void test_line_boundary(void)
 {
-    /* "fan_on=" is 7 chars; pad with spaces to 63 (kept) and 64 (too long). */
+    /* "pump_on=" is 8 chars; pad with spaces to 63 (kept) and 64 (too long). */
     char text[160];
     memset(text, ' ', sizeof text);
-    memcpy(text, "fan_on=70", 9);
+    memcpy(text, "pump_on=70", 10);
     text[63] = '\n';
     memcpy(text + 64, "hot_min=72", 10);
     memset(text + 74, ' ', 54);                    /* 64 chars in total */
@@ -194,7 +194,7 @@ static void test_line_boundary(void)
     skips_t s = {0};
     cfg_load_result_t r = cooler_cfg_text_parse(&c, text, on_skip, &s);
     CHECK_EQ(r.kind, CFG_LOAD_OK);
-    CHECK_EQ(c.fan_on, 70);                        /* 63 characters: applied */
+    CHECK_EQ(c.pump_on, 70);                        /* 63 characters: applied */
     CHECK_EQ(c.hot_min, 70);                       /* 64 characters: skipped */
     CHECK_EQ(r.skipped, 1);
     CHECK(strstr(s.last, "line too long") != NULL);
@@ -205,8 +205,8 @@ static void test_value_boundary(void)
     /* A value of 23 characters is read (and rejected as a number, as a known key);
      * 24 is too long. Both reject the set, with different reasons. */
     char v23[64], v24[64];
-    snprintf(v23, sizeof v23, "fan_on=%s\n", "11111111111111111111111");
-    snprintf(v24, sizeof v24, "fan_on=%s\n", "111111111111111111111111");
+    snprintf(v23, sizeof v23, "pump_on=%s\n", "11111111111111111111111");
+    snprintf(v24, sizeof v24, "pump_on=%s\n", "111111111111111111111111");
     cooler_cfg_t c = defaults();
     cfg_load_result_t r = cooler_cfg_text_parse(&c, v23, NULL, NULL);
     CHECK_EQ(r.kind, CFG_LOAD_REJECTED);
@@ -217,11 +217,11 @@ static void test_value_boundary(void)
 
     /* 23 characters with a valid meaning: leading zeros; 24 of them are too long. */
     char ok23[64];
-    snprintf(ok23, sizeof ok23, "fan_on=%023d\n", 70);
+    snprintf(ok23, sizeof ok23, "pump_on=%023d\n", 70);
     r = cooler_cfg_text_parse(&c, ok23, NULL, NULL);
     CHECK_EQ(r.kind, CFG_LOAD_OK);
-    CHECK_EQ(c.fan_on, 70);
-    snprintf(ok23, sizeof ok23, "fan_on=%024d\n", 70);
+    CHECK_EQ(c.pump_on, 70);
+    snprintf(ok23, sizeof ok23, "pump_on=%024d\n", 70);
     CHECK_EQ(cooler_cfg_text_parse(&c, ok23, NULL, NULL).kind, CFG_LOAD_REJECTED);
 
     /* An unknown key with an overlong value is merely skipped. */
@@ -274,7 +274,7 @@ static void test_defaults_fingerprint(void)
 {
     cooler_cfg_t a = defaults();
     const char *err;
-    CHECK(cooler_cfg_set(&a, "fan_on", "70", &err));
+    CHECK(cooler_cfg_set(&a, "pump_on", "70", &err));
     char buf[640];
     CHECK(cooler_cfg_text_format(&a, buf, sizeof buf));
 
@@ -288,7 +288,7 @@ static void test_defaults_fingerprint(void)
     cfg_load_result_t r = cooler_cfg_text_parse(&c, buf, NULL, NULL);
     CHECK_EQ(r.kind, CFG_LOAD_OK);
     CHECK(r.defaults_changed);
-    CHECK_EQ(c.fan_on, 70);
+    CHECK_EQ(c.pump_on, 70);
 
     /* "defaults" never reaches put, and is not counted as skipped. */
     CHECK_EQ(r.skipped, 0);
@@ -314,10 +314,10 @@ static void test_finish_and_missing_fingerprint(void)
     CHECK(strcmp(e.reason, "boom") == 0);
 
     /* Applied values and no fingerprint line: assume the defaults changed. */
-    cfg_load_result_t r = cooler_cfg_text_parse(&c, "fan_on=70\n", NULL, NULL);
+    cfg_load_result_t r = cooler_cfg_text_parse(&c, "pump_on=70\n", NULL, NULL);
     CHECK_EQ(r.kind, CFG_LOAD_OK);
     CHECK(r.defaults_changed);
-    CHECK_EQ(c.fan_on, 70);
+    CHECK_EQ(c.pump_on, 70);
     r = cooler_cfg_text_parse(&c, "", NULL, NULL);
     CHECK(!r.defaults_changed);
 }

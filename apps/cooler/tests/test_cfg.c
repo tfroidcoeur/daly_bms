@@ -23,8 +23,6 @@ static void test_defaults(void)
     CHECK_EQ(c.too_hot_min, 85);
     CHECK_EQ(c.pump_on, 50);
     CHECK_EQ(c.pump_off, 42);
-    CHECK_EQ(c.fan_on, 65);
-    CHECK_EQ(c.fan_off, 55);
     CHECK_EQ(c.min_valid, -40);
     CHECK_EQ(c.max_valid, 240);
     CHECK_EQ(c.gauge_max, 120);
@@ -71,10 +69,6 @@ static void test_validate_hysteresis(void)
     REJECT(pump_off, 51);
     ACCEPT(pump_off, 49);
     REJECT(pump_on, 42);
-    REJECT(fan_off, 65);
-    ACCEPT(fan_off, 64);
-    REJECT(fan_on, 55);
-    ACCEPT(fan_on, 56);
 }
 
 static void test_validate_limits(void)
@@ -110,13 +104,6 @@ static void test_validate_cooling_reachable(void)
     m = cooler_cfg_validate(&c);
     CHECK(m && strstr(m, "pump_on") && strstr(m, "too_hot_min"));
 
-    ACCEPT(fan_on, 85);
-    REJECT(fan_on, 86);
-    c = defaults();
-    c.fan_on = 86;
-    m = cooler_cfg_validate(&c);
-    CHECK(m && strstr(m, "fan_on") && strstr(m, "too_hot_min"));
-
     ACCEPT(max_valid, 85);           /* == too_hot_min */
     REJECT(max_valid, 84);
     c = defaults();
@@ -130,8 +117,7 @@ static void test_validate_cooling_reachable(void)
     CHECK(!cooler_cfg_set(&c, "pump_on", "1000", &err));
     CHECK(err && strstr(err, "pump_on"));
     err = NULL;
-    CHECK(!cooler_cfg_set(&c, "fan_on", "1000", &err));
-    CHECK(err && strstr(err, "fan_on"));
+    CHECK(!cooler_cfg_set(&c, "fan_on", "60", &err));   /* no such key: the fan follows the pump */
     CHECK_EQ(c.pump_on, 50);
 }
 
@@ -259,11 +245,11 @@ static void test_foreach_roundtrip(void)
     cooler_cfg_t c = defaults();
     seen_t seen;
     memset(&seen, 0, sizeof seen);
-    c.fan_on = 70;
+    c.pump_on = 70;
     c.can_bitrate = 0;
     c.cob_id = 0x316;
     cooler_cfg_foreach(&c, collect, &seen);
-    CHECK_EQ(seen.n, 19);
+    CHECK_EQ(seen.n, 17);
 
     /* Feeding every key/value back into a fresh config reproduces it. */
     cooler_cfg_t d = defaults();

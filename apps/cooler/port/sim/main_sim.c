@@ -9,7 +9,7 @@
  * Keys:  d or t = tap (acknowledge an alarm, else toggle the detail page)
  *        q / Esc = quit.   A mouse click anywhere is a tap as well.
  *
- * stdin is the console (cfg show, cfg set, out pump on, status, help ...).
+ * stdin is the console (cfg show, cfg set, out on, status, help ...).
  * stdout logs every pump/fan change and every alarm change.
  *
  * For unattended capture: SIM_SCRIPT, SIM_SHOT_DIR, SIM_QUIT_MS (see lib/host/sim_script.h).
@@ -138,8 +138,8 @@ static void log_output(uint32_t now, const char *name, bool on, bool is_pump)
 {
     const cooler_status_t *st = &g_st;
     const cooler_ovr_t ovr = is_pump ? st->pump_ovr : st->fan_ovr;
-    const int16_t t_on  = is_pump ? g_cfg.pump_on : g_cfg.fan_on;
-    const int16_t t_off = is_pump ? g_cfg.pump_off : g_cfg.fan_off;
+    const int16_t t_on  = g_cfg.pump_on;    /* one threshold pair for pump and fan */
+    const int16_t t_off = g_cfg.pump_off;
     char why[64];
 
     if (ovr != OVR_AUTO) {

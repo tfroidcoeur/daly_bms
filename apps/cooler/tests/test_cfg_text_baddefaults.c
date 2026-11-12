@@ -26,7 +26,7 @@ int main(void)
     CHECK(strstr(r.reason, "defaults invalid") != NULL);
     CHECK(memcmp(&c, &d, sizeof c) == 0);
 
-    r = cooler_cfg_text_parse(&c, "fan_on=60\nbogus=1\n", NULL, NULL);
+    r = cooler_cfg_text_parse(&c, "hot_min=60\nbogus=1\n", NULL, NULL);
     CHECK_EQ(r.kind, CFG_LOAD_REJECTED);
     CHECK(strstr(r.reason, "stored+defaults invalid") != NULL);
     CHECK(memcmp(&c, &d, sizeof c) == 0);

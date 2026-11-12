@@ -100,8 +100,8 @@ if [ -n "${FAILTEST:-}" ]; then
     start_cooler L "$LL" 0x281; PL=$LASTPID
     echo "restarted cooler L"
     waitfor '02-bank.ppm' 12 || fail "no shot after restart"
-    echo "l out pump on" >&3
-    waitfor '^rc=' 5 || fail "no rep for 'l out pump on'"
+    echo "l out on" >&3
+    waitfor '^rc=' 5 || fail "no rep for 'l out on'"
     grep '^rc=' "$WORK/dash.out"
     grep -q '^rc=0 ' "$WORK/dash.out" || fail "rc is not 0"
     waitfor '03-bank.ppm' 8 || fail "no shot after command"
@@ -113,7 +113,7 @@ if [ -n "${FAILTEST:-}" ]; then
     exit 0
 fi
 
-echo "console: l|r|b <cmd>   e.g. 'l out pump on'; Ctrl-C quits"
+echo "console: l|r|b <cmd>   e.g. 'l out on'; Ctrl-C quits"
 "${DASH[@]}" <&0 &
 DP=$!; PIDS+=($DP)
 wait "$DP"

@@ -21,8 +21,6 @@ static const key_t_ KEYS[] = {
     KEY(too_hot_min,      K_I16, -1000, 1000),
     KEY(pump_on,          K_I16, -1000, 1000),
     KEY(pump_off,         K_I16, -1000, 1000),
-    KEY(fan_on,           K_I16, -1000, 1000),
-    KEY(fan_off,          K_I16, -1000, 1000),
     KEY(min_valid,        K_I16, -1000, 1000),
     KEY(max_valid,        K_I16, -1000, 1000),
     KEY(gauge_max,        K_I16, -1000, 1000),
@@ -81,8 +79,6 @@ void cooler_cfg_defaults(cooler_cfg_t *cfg)
     cfg->too_hot_min = COOLER_DEFAULT_TOO_HOT_MIN;
     cfg->pump_on = COOLER_DEFAULT_PUMP_ON;
     cfg->pump_off = COOLER_DEFAULT_PUMP_OFF;
-    cfg->fan_on = COOLER_DEFAULT_FAN_ON;
-    cfg->fan_off = COOLER_DEFAULT_FAN_OFF;
     cfg->min_valid = COOLER_DEFAULT_MIN_VALID;
     cfg->max_valid = COOLER_DEFAULT_MAX_VALID;
     cfg->gauge_max = COOLER_DEFAULT_GAUGE_MAX;
@@ -119,17 +115,11 @@ const char *cooler_cfg_validate(const cooler_cfg_t *c)
     if (c->pump_on > c->too_hot_min) {
         return "pump_on must be <= too_hot_min";
     }
-    if (c->fan_on > c->too_hot_min) {
-        return "fan_on must be <= too_hot_min";
-    }
     if (c->too_hot_min > c->max_valid) {
         return "too_hot_min must be <= max_valid";
     }
     if (!(c->pump_off < c->pump_on)) {
         return "pump_off must be below pump_on";
-    }
-    if (!(c->fan_off < c->fan_on)) {
-        return "fan_off must be below fan_on";
     }
     if (!(c->min_valid < c->max_valid)) {
         return "min_valid must be below max_valid";

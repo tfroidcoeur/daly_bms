@@ -33,7 +33,6 @@
 typedef enum { BAND_COOL, BAND_NORMAL, BAND_HOT, BAND_TOO_HOT } cooler_band_t;
 typedef enum { SRC_OK, SRC_WAITING, SRC_STALE, SRC_FAULT, SRC_BUS_OFF, SRC_CFG_INVALID } cooler_src_t;
 typedef enum { OVR_AUTO, OVR_ON, OVR_OFF } cooler_ovr_t;
-typedef enum { COOLER_PUMP = 0, COOLER_FAN = 1 } cooler_out_t;
 
 typedef struct {
     const cooler_cfg_t *cfg;        /* read on every tick: runtime changes take effect */
@@ -50,11 +49,12 @@ typedef struct {
     sevcon_sample_t     valid;      /* last sample that was not faulted */
     uint32_t            valid_ms;
     bool                have_valid;
-    bool                auto_on[2]; /* hysteresis state per output */
-    cooler_ovr_t        ovr[2];
-    uint32_t            ovr_ms[2];
-    bool                out[2];     /* effective outputs */
-    uint32_t            changed_ms[2];
+    /* The pump and the fan always switch together: one decision drives both relays. */
+    bool                auto_on;    /* hysteresis state */
+    cooler_ovr_t        ovr;
+    uint32_t            ovr_ms;
+    bool                out;        /* effective output, pump and fan */
+    uint32_t            changed_ms;
     int16_t             min_c, max_c;
     uint32_t            samples;
     cooler_src_t        src;
@@ -69,8 +69,8 @@ typedef struct {
     int16_t       motor_c;          /* last non-faulted reading */
     bool          has_heatsink;
     int8_t        heatsink_c;
-    bool          pump_on, fan_on;
-    cooler_ovr_t  pump_ovr, fan_ovr;
+    bool          pump_on, fan_on;  /* always equal: they switch together */
+    cooler_ovr_t  pump_ovr, fan_ovr;  /* always equal: one override for both */
     uint32_t      sample_age_ms;    /* since the last sample of any kind; UINT32_MAX if none */
     uint32_t      valid_age_ms;     /* since the last non-faulted sample; UINT32_MAX if none */
     int16_t       min_c, max_c;     /* since boot, non-faulted samples only */
@@ -82,8 +82,10 @@ void cooler_init(cooler_t *t, const cooler_cfg_t *cfg, uint32_t now_ms);
 void cooler_on_sample(cooler_t *t, const sevcon_sample_t *s, uint32_t now_ms);
 void cooler_set_bus_off(cooler_t *t, bool bus_off, uint32_t now_ms);
 void cooler_tick(cooler_t *t, uint32_t now_ms);
-/* False (nothing changed) for an out-of-range argument, or for OVR_OFF while TOO_HOT. */
-bool cooler_set_override(cooler_t *t, cooler_out_t which, cooler_ovr_t ovr, uint32_t now_ms);
+/* Manual override of the pump and the fan together. False (nothing changed) for an
+ * out-of-range argument, for OVR_OFF while TOO_HOT, or for ON/OFF while the source is
+ * lost (no trustworthy temperature: the mode is AUTO and the outputs are ON). */
+bool cooler_set_override(cooler_t *t, cooler_ovr_t ovr, uint32_t now_ms);
 void cooler_get_status(const cooler_t *t, uint32_t now_ms, cooler_status_t *out);
 
 #endif /* COOLER_H */

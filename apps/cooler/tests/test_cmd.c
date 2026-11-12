@@ -79,7 +79,7 @@ static void test_cfg_show(void)
     fx_t f;
     fx_init(&f, false);
     CHECK_EQ(run(&f, "cfg show"), 0);
-    CHECK_EQ(f.lines, 19);
+    CHECK_EQ(f.lines, 17);
     CHECK(has(&f, "cool_max=40\n"));
     CHECK(has(&f, "pump_on=50\n"));
     CHECK(has(&f, "cob_id=0x281\n"));
@@ -148,10 +148,11 @@ static void test_cfg_set_without_persist_hook(void)
 {
     fx_t f;
     fx_init(&f, false);
-    CHECK_EQ(run(&f, "cfg set fan_on 70"), 0);
-    CHECK_EQ(f.cfg.fan_on, 70);
+    CHECK_EQ(run(&f, "cfg set pump_on 70"), 0);
+    CHECK_EQ(f.cfg.pump_on, 70);
     CHECK_EQ(run(&f, "cfg reset"), 0);
-    CHECK_EQ(f.cfg.fan_on, 65);
+    CHECK_EQ(f.cfg.pump_on, 50);
+    CHECK(run(&f, "cfg set fan_on 70") != 0);           /* gone: the fan follows the pump */
 }
 
 static void test_cfg_reset(void)
@@ -178,26 +179,34 @@ static void test_out(void)
     cooler_on_sample(&f.cooler, &s, f.now);
     cooler_tick(&f.cooler, f.now);
 
-    CHECK_EQ(run(&f, "out pump on"), 0);
-    CHECK_EQ(f.cooler.ovr[COOLER_PUMP], OVR_ON);
-    CHECK_EQ(f.cooler.ovr[COOLER_FAN], OVR_AUTO);
-    CHECK_EQ(f.cooler.ovr_ms[COOLER_PUMP], 1000);
-    CHECK(f.lines >= 1);
+    CHECK_EQ(run(&f, "out on"), 0);
+    CHECK_EQ(f.cooler.ovr, OVR_ON);
+    CHECK_EQ(f.cooler.ovr_ms, 1000);
+    CHECK(f.cooler.out);
+    CHECK(has(&f, "ovr=on\n"));
 
     f.now = 2500;
-    CHECK_EQ(run(&f, "out fan off"), 0);
-    CHECK_EQ(f.cooler.ovr[COOLER_FAN], OVR_OFF);
-    CHECK_EQ(f.cooler.ovr_ms[COOLER_FAN], 2500);       /* timestamped with now_ms */
+    CHECK_EQ(run(&f, "out off"), 0);
+    CHECK_EQ(f.cooler.ovr, OVR_OFF);
+    CHECK_EQ(f.cooler.ovr_ms, 2500);                    /* timestamped with now_ms */
+    CHECK(!f.cooler.out);
 
-    CHECK_EQ(run(&f, "out pump auto"), 0);
-    CHECK_EQ(f.cooler.ovr[COOLER_PUMP], OVR_AUTO);
+    CHECK_EQ(run(&f, "out auto"), 0);
+    CHECK_EQ(f.cooler.ovr, OVR_AUTO);
 
-    CHECK(run(&f, "out pump") != 0);
+    /* the older per-output form still works, and switches both */
+    CHECK_EQ(run(&f, "out fan on"), 0);
+    CHECK_EQ(f.cooler.ovr, OVR_ON);
+    CHECK_EQ(run(&f, "out pump off"), 0);
+    CHECK_EQ(f.cooler.ovr, OVR_OFF);
+
+    CHECK(run(&f, "out maybe") != 0);
     CHECK(run(&f, "out pump maybe") != 0);
     CHECK(run(&f, "out valve on") != 0);
+    CHECK(run(&f, "out on now") != 0);
     CHECK(run(&f, "out") != 0);
     CHECK(has(&f, "usage"));
-    CHECK_EQ(f.cooler.ovr[COOLER_FAN], OVR_OFF);        /* failed commands changed nothing */
+    CHECK_EQ(f.cooler.ovr, OVR_OFF);                    /* failed commands changed nothing */
 }
 
 static void test_out_off_rejected_when_too_hot(void)
@@ -207,29 +216,44 @@ static void test_out_off_rejected_when_too_hot(void)
     sevcon_sample_t s = { 90, false, 0 };
     cooler_on_sample(&f.cooler, &s, f.now);
 
-    CHECK(run(&f, "out pump off") != 0);
+    CHECK(run(&f, "out off") != 0);
     CHECK(has(&f, "error"));
     CHECK(has(&f, "too hot"));
-    CHECK_EQ(f.cooler.ovr[COOLER_PUMP], OVR_AUTO);
-    CHECK(f.cooler.out[COOLER_PUMP]);
-    CHECK(run(&f, "out fan off") != 0);
-    CHECK(f.cooler.out[COOLER_FAN]);
+    CHECK_EQ(f.cooler.ovr, OVR_AUTO);
+    CHECK(f.cooler.out);
 
-    CHECK_EQ(run(&f, "out pump on"), 0);
-    CHECK_EQ(run(&f, "out pump auto"), 0);
+    CHECK_EQ(run(&f, "out on"), 0);
+    CHECK_EQ(run(&f, "out auto"), 0);
 
     f.now = 1100;                                   /* cooled down: OFF is fine again */
     s.motor_c = 30;
     cooler_on_sample(&f.cooler, &s, f.now);
-    CHECK_EQ(run(&f, "out pump off"), 0);
-    CHECK_EQ(f.cooler.ovr[COOLER_PUMP], OVR_OFF);
+    CHECK_EQ(run(&f, "out off"), 0);
+    CHECK_EQ(f.cooler.ovr, OVR_OFF);
+}
+
+static void test_out_rejected_without_signal(void)
+{
+    fx_t f;
+    fx_init(&f, false);
+    sevcon_sample_t s = { 30, false, 0 };
+    cooler_on_sample(&f.cooler, &s, f.now);
+    f.now += 60000;                                 /* long past stale_ms: no signal */
+    cooler_tick(&f.cooler, f.now);
+
+    CHECK(run(&f, "out off") != 0);
+    CHECK(has(&f, "no signal"));
+    CHECK(run(&f, "out on") != 0);
+    CHECK_EQ(f.cooler.ovr, OVR_AUTO);
+    CHECK(f.cooler.out);
+    CHECK_EQ(run(&f, "out auto"), 0);               /* AUTO is always accepted */
 }
 
 static void test_unbound_context(void)
 {
     size_t n;
     const cmd_t *tbl = cooler_cmd_bind(NULL, &n);       /* no context: commands must refuse */
-    char a[] = "status", b[] = "cfg show", c[] = "out pump on", d[] = "cfg reset";
+    char a[] = "status", b[] = "cfg show", c[] = "out on", d[] = "cfg reset";
     CHECK(cmd_dispatch(tbl, n, a) != 0);
     CHECK(cmd_dispatch(tbl, n, b) != 0);
     CHECK(cmd_dispatch(tbl, n, c) != 0);
@@ -253,16 +277,16 @@ static void test_status(void)
     f.now = 1500;
     cooler_on_sample(&f.cooler, &s, f.now);
     f.now = 1700;
-    cooler_set_override(&f.cooler, COOLER_FAN, OVR_OFF, f.now);
+    cooler_set_override(&f.cooler, OVR_OFF, f.now);
     CHECK_EQ(run(&f, "status"), 0);
     CHECK_EQ(f.lines, 15);
     CHECK(has(&f, "src=ok\n"));
     CHECK(has(&f, "band=normal\n"));
     CHECK(has(&f, "motor_c=52\n"));
     CHECK(has(&f, "heatsink_c=31\n"));
-    CHECK(has(&f, "pump=on\n"));
+    CHECK(has(&f, "pump=off\n"));                     /* both follow the one override */
     CHECK(has(&f, "fan=off\n"));
-    CHECK(has(&f, "pump_ovr=auto\n"));
+    CHECK(has(&f, "pump_ovr=off\n"));
     CHECK(has(&f, "fan_ovr=off\n"));
     CHECK(has(&f, "sample_age_ms=200\n"));
     CHECK(has(&f, "valid_age_ms=200\n"));
@@ -283,6 +307,7 @@ const test_case_t tests_cmd[] = {
     { "cfg reset",                test_cfg_reset },
     { "out",                      test_out },
     { "out off when too hot",     test_out_off_rejected_when_too_hot },
+    { "out without signal",       test_out_rejected_without_signal },
     { "unbound context",          test_unbound_context },
     { "status",                   test_status },
     { NULL, NULL }

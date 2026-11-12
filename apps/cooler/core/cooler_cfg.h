@@ -22,12 +22,6 @@
 #ifndef COOLER_DEFAULT_PUMP_OFF
 #define COOLER_DEFAULT_PUMP_OFF 42
 #endif
-#ifndef COOLER_DEFAULT_FAN_ON
-#define COOLER_DEFAULT_FAN_ON 65
-#endif
-#ifndef COOLER_DEFAULT_FAN_OFF
-#define COOLER_DEFAULT_FAN_OFF 55
-#endif
 #ifndef COOLER_DEFAULT_MIN_VALID
 #define COOLER_DEFAULT_MIN_VALID (-40)
 #endif
@@ -67,8 +61,7 @@
 
 typedef struct {
     int16_t  cool_max, hot_min, too_hot_min;
-    int16_t  pump_on, pump_off;
-    int16_t  fan_on, fan_off;
+    int16_t  pump_on, pump_off;    /* switch the pump AND the fan (they run together) */
     int16_t  min_valid, max_valid;
     int16_t  gauge_max;
     uint32_t cob_id;

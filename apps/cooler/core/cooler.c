@@ -49,10 +49,8 @@ static void update(cooler_t *t, uint32_t now)
     const cooler_cfg_t *c = t->cfg;
     const sevcon_sample_t *cur = current(t);
 
-    for (int i = 0; i < 2; i++) {
-        if (t->ovr[i] != OVR_AUTO && age_of(now, t->ovr_ms[i]) >= c->override_ms) {
-            t->ovr[i] = OVR_AUTO;
-        }
+    if (t->ovr != OVR_AUTO && age_of(now, t->ovr_ms) >= c->override_ms) {
+        t->ovr = OVR_AUTO;
     }
 
     /* Latch the end of the boot grace as soon as it is seen, whatever the source state,
@@ -109,47 +107,46 @@ static void update(cooler_t *t, uint32_t now)
 
     t->band = cur ? band_of(c, cur->motor_c) : BAND_NORMAL;
 
+    /* No trustworthy temperature (outside the boot grace): the mode goes back to AUTO,
+     * which is ON here. The override is cancelled, not parked, so it cannot come back
+     * when the source recovers. */
+    if (!safe && !grace) {
+        t->ovr = OVR_AUTO;
+    }
     /* Overheating: a manual OFF is cancelled (not parked), so it cannot come back
      * when the temperature drops again. An ON override is kept. */
-    if (t->band == BAND_TOO_HOT) {
-        for (int i = 0; i < 2; i++) {
-            if (t->ovr[i] == OVR_OFF) {
-                t->ovr[i] = OVR_AUTO;
-            }
-        }
+    if (t->band == BAND_TOO_HOT && t->ovr == OVR_OFF) {
+        t->ovr = OVR_AUTO;
     }
 
-    const int16_t on[2]  = { c->pump_on, c->fan_on };
-    const int16_t off[2] = { c->pump_off, c->fan_off };
-    for (int i = 0; i < 2; i++) {
-        if (grace) {
-            t->auto_on[i] = false;       /* boot grace: AUTO is OFF */
-        } else if (!safe || !cur) {
-            /* No trustworthy temperature: fail toward ON. Because the hysteresis state
-             * is forced ON here, a reading between off and on after recovery stays ON. */
-            t->auto_on[i] = true;
-        } else if (cur->motor_c >= on[i]) {
-            t->auto_on[i] = true;
-        } else if (cur->motor_c <= off[i]) {
-            t->auto_on[i] = false;
-        }
+    /* One hysteresis for both outputs, on the pump thresholds. */
+    if (grace) {
+        t->auto_on = false;              /* boot grace: AUTO is OFF */
+    } else if (!safe || !cur) {
+        /* No trustworthy temperature: fail toward ON. Because the hysteresis state
+         * is forced ON here, a reading between off and on after recovery stays ON. */
+        t->auto_on = true;
+    } else if (cur->motor_c >= c->pump_on) {
+        t->auto_on = true;
+    } else if (cur->motor_c <= c->pump_off) {
+        t->auto_on = false;
+    }
 
-        bool out;
-        if (grace) {
-            out = t->ovr[i] == OVR_ON;   /* manual ON still works, anything else is OFF */
-        } else if (!safe || t->band == BAND_TOO_HOT) {
-            out = true;                  /* fail-safe and overheating beat everything */
-        } else if (t->ovr[i] == OVR_ON) {
-            out = true;
-        } else if (t->ovr[i] == OVR_OFF) {
-            out = false;
-        } else {
-            out = t->auto_on[i];
-        }
-        if (out != t->out[i]) {
-            t->out[i] = out;
-            t->changed_ms[i] = now;
-        }
+    bool out;
+    if (grace) {
+        out = t->ovr == OVR_ON;          /* manual ON still works, anything else is OFF */
+    } else if (!safe || t->band == BAND_TOO_HOT) {
+        out = true;                      /* fail-safe and overheating beat everything */
+    } else if (t->ovr == OVR_ON) {
+        out = true;
+    } else if (t->ovr == OVR_OFF) {
+        out = false;
+    } else {
+        out = t->auto_on;
+    }
+    if (out != t->out) {
+        t->out = out;
+        t->changed_ms = now;
     }
 }
 
@@ -158,12 +155,10 @@ void cooler_init(cooler_t *t, const cooler_cfg_t *cfg, uint32_t now_ms)
     memset(t, 0, sizeof *t);
     t->cfg = cfg;
     t->boot_ms = now_ms;
-    for (int i = 0; i < 2; i++) {
-        t->auto_on[i] = true;                /* update() decides: OFF in the boot grace, else ON */
-        t->out[i] = true;
-        t->changed_ms[i] = now_ms;
-        t->ovr[i] = OVR_AUTO;
-    }
+    t->auto_on = true;                   /* update() decides: OFF in the boot grace, else ON */
+    t->out = true;
+    t->changed_ms = now_ms;
+    t->ovr = OVR_AUTO;
     t->src = SRC_WAITING;
     t->band = BAND_NORMAL;
     update(t, now_ms);
@@ -205,21 +200,24 @@ void cooler_tick(cooler_t *t, uint32_t now_ms)
     update(t, now_ms);
 }
 
-bool cooler_set_override(cooler_t *t, cooler_out_t which, cooler_ovr_t ovr, uint32_t now_ms)
+bool cooler_set_override(cooler_t *t, cooler_ovr_t ovr, uint32_t now_ms)
 {
-    /* The enums come from callers (the console); an out-of-range value must not index
-     * past the two-element arrays. Compared as int: the underlying type is
-     * implementation-defined. */
-    if ((int)which < 0 || (int)which > (int)COOLER_FAN ||
-        (int)ovr < (int)OVR_AUTO || (int)ovr > (int)OVR_OFF) {
+    /* The enum comes from callers (the console). Compared as int: the underlying
+     * type is implementation-defined. */
+    if ((int)ovr < (int)OVR_AUTO || (int)ovr > (int)OVR_OFF) {
         return false;
     }
-    update(t, now_ms);                  /* so the band below is current */
+    update(t, now_ms);                  /* so the band and the source below are current */
     if (ovr == OVR_OFF && t->band == BAND_TOO_HOT) {
         return false;                   /* never switch a cooler off while overheating */
     }
-    t->ovr[which] = ovr;
-    t->ovr_ms[which] = now_ms;
+    const bool safe = t->src == SRC_OK && !t->recovering;
+    const bool grace = t->src == SRC_WAITING && !t->grace_over;
+    if (ovr != OVR_AUTO && !safe && !grace) {
+        return false;                   /* no signal: AUTO only, and it is ON */
+    }
+    t->ovr = ovr;
+    t->ovr_ms = now_ms;
     update(t, now_ms);
     return true;
 }
@@ -240,13 +238,13 @@ void cooler_get_status(const cooler_t *t, uint32_t now_ms, cooler_status_t *out)
         out->min_c = t->min_c;
         out->max_c = t->max_c;
     }
-    out->pump_on = t->out[COOLER_PUMP];
-    out->fan_on = t->out[COOLER_FAN];
-    out->pump_ovr = t->ovr[COOLER_PUMP];
-    out->fan_ovr = t->ovr[COOLER_FAN];
+    out->pump_on = t->out;
+    out->fan_on = t->out;
+    out->pump_ovr = t->ovr;
+    out->fan_ovr = t->ovr;
     out->sample_age_ms = t->have_sample ? age_of(now_ms, t->last_ms) : UINT32_MAX;
     out->valid_age_ms = t->have_valid ? age_of(now_ms, t->valid_ms) : UINT32_MAX;
     out->sample_count = t->samples;
-    out->pump_changed_ms = t->changed_ms[COOLER_PUMP];
-    out->fan_changed_ms = t->changed_ms[COOLER_FAN];
+    out->pump_changed_ms = t->changed_ms;
+    out->fan_changed_ms = t->changed_ms;
 }

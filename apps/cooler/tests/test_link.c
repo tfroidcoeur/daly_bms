@@ -110,15 +110,14 @@ static void test_cfg_roundtrip(void)
     cooler_cfg_t a, b;
     char buf[1024];
     cooler_cfg_defaults(&a);
-    a.fan_on = 70;
+    a.pump_on = 70;
     a.cob_id = 0x282;
     size_t n = cooler_link_encode_cfg(&a, buf, sizeof buf);
     CHECK(n > 0 && strncmp(buf, "{\"t\":\"cfg\"", 10) == 0);
     memset(&b, 0, sizeof b);
     CHECK(cooler_link_decode_cfg(buf, &b));
-    CHECK_EQ(b.fan_on, 70);
+    CHECK_EQ(b.pump_on, 70);
     CHECK_EQ(b.cob_id, 0x282);
-    CHECK_EQ(b.pump_on, a.pump_on);
     CHECK_EQ(b.pump_off, a.pump_off);
     CHECK_EQ(b.cool_max, a.cool_max);
     CHECK_EQ(b.override_ms, a.override_ms);
@@ -130,7 +129,7 @@ static void test_cfg_invalid_rejected(void)
 {
     cooler_cfg_t c;
     cooler_cfg_defaults(&c);
-    c.fan_on = 71;
+    c.pump_on = 71;
     cooler_cfg_t before = c;
     CHECK(!cooler_link_decode_cfg("{\"t\":\"cfg\",\"pump_on\":\"30\",\"pump_off\":\"40\"}", &c));
     CHECK(memcmp(&c, &before, sizeof c) == 0);
@@ -181,13 +180,15 @@ static void test_node_cmd_reply(void)
 {
     nx_t x;
     nx_init(&x);
-    link_node_on_line(&x.node, "{\"t\":\"cmd\",\"id\":4,\"line\":\"out pump on\"}", 1000);
+    sevcon_sample_t smp = { 30, true, 30 };         /* a signal: manual control is allowed */
+    cooler_on_sample(&x.cooler, &smp, 1000);
+    link_node_on_line(&x.node, "{\"t\":\"cmd\",\"id\":4,\"line\":\"out on\"}", 1000);
     CHECK_EQ(x.writes, 1);
     CHECK(lj_type_is(x.out, "rep"));
     long long v = -1;
     CHECK(lj_get_int(x.out, "id", &v) && v == 4);
     CHECK(lj_get_int(x.out, "rc", &v) && v == 0);
-    CHECK_EQ(x.cooler.ovr[COOLER_PUMP], OVR_ON);
+    CHECK_EQ(x.cooler.ovr, OVR_ON);
     CHECK(strlen(x.out) < LINK_LINE_MAX);
 
     /* multi-line output is joined with \n */

@@ -97,43 +97,40 @@ static int cmd_cfg(int argc, char **argv)
     return 1;
 }
 
+/* out on|off|auto: the pump and the fan together. The older "out pump|fan <mode>"
+ * is still accepted and also switches both. */
 static int cmd_out(int argc, char **argv)
 {
     if (!ready()) {
         return 1;
     }
-    if (argc != 3) {
-        say("usage: out pump|fan on|off|auto");
-        return 1;
+    const char *mode = NULL;
+    if (argc == 2) {
+        mode = argv[1];
+    } else if (argc == 3 && (strcmp(argv[1], "pump") == 0 || strcmp(argv[1], "fan") == 0)) {
+        mode = argv[2];
     }
-    cooler_out_t which;
     cooler_ovr_t ovr;
-    if (strcmp(argv[1], "pump") == 0) {
-        which = COOLER_PUMP;
-    } else if (strcmp(argv[1], "fan") == 0) {
-        which = COOLER_FAN;
-    } else {
-        say("usage: out pump|fan on|off|auto");
-        return 1;
-    }
-    if (strcmp(argv[2], "on") == 0) {
+    if (mode && strcmp(mode, "on") == 0) {
         ovr = OVR_ON;
-    } else if (strcmp(argv[2], "off") == 0) {
+    } else if (mode && strcmp(mode, "off") == 0) {
         ovr = OVR_OFF;
-    } else if (strcmp(argv[2], "auto") == 0) {
+    } else if (mode && strcmp(mode, "auto") == 0) {
         ovr = OVR_AUTO;
     } else {
-        say("usage: out pump|fan on|off|auto");
+        say("usage: out on|off|auto");
         return 1;
     }
     const uint32_t now = s_ctx->now_ms ? s_ctx->now_ms(s_ctx->user) : 0;
-    if (!cooler_set_override(s_ctx->cooler, which, ovr, now)) {
-        say("error: too hot - the outputs cannot be switched off");
+    if (!cooler_set_override(s_ctx->cooler, ovr, now)) {
+        if (ovr == OVR_OFF && s_ctx->cooler->band == BAND_TOO_HOT) {
+            say("error: too hot - the outputs cannot be switched off");
+        } else {
+            say("error: no signal - the outputs stay on in auto");
+        }
         return 1;
     }
-    char key[16];
-    snprintf(key, sizeof key, "%s_ovr", argv[1]);
-    sayf_kv(key, argv[2]);
+    sayf_kv("ovr", mode);
     return 0;
 }
 
@@ -225,7 +222,7 @@ static int cmd_status(int argc, char **argv)
 
 static const cmd_t TABLE[] = {
     { "cfg",    "cfg show | cfg set <key> <value> | cfg reset", cmd_cfg },
-    { "out",    "out pump|fan on|off|auto (manual override, expires)", cmd_out },
+    { "out",    "out on|off|auto (pump and fan together; manual override, expires)", cmd_out },
     { "status", "show temperatures, outputs and counters", cmd_status },
 };
 
