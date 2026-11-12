@@ -366,7 +366,7 @@ contact closed, pump or fan running:
 
 | Where | Change |
 |---|---|
-| `apps/cooler` | New headless `port/esp32s3` (no panel, backlight or LVGL), built from the P4 port's CAN code (`can_source.c`, on the shared `twai_link` in `lib/esp32/lier_esp`, which already runs on the S3); side setting in NVS; serial link to the CM5; default bitrate 500 kbit/s; outputs active low by default (dead node = cooling on). `port/esp32p4` stays for the 4" display board. |
+| `apps/cooler` | New headless `port/esp32s3` (no panel, backlight or LVGL), built from the P4 port's CAN code (`can_source.c`, on the shared `twai_link` in `lib/esp32/lier_esp`, which already runs on the S3); side setting in NVS; serial link to the CM5; default bitrate 500 kbit/s; outputs active low by default (dead node = cooling on). `port/esp32p4` (the old 4" display board) is parked: not in the plans, not built or checked any more. |
 | `apps/bms` | Headless board variant of the existing `port/esp32` (no panel) for the S3-DevKitC-1: the one controller switched over four transceivers (main bus at 500 kbit/s in the once-a-second Victron slot, the three Dalys at 250 kbit/s in turn), serial link to the CM5. Wi-Fi, web UI and club website reporting stay as they are. `core/` should not need to change. |
 | new CM5 port | LVGL on Linux (DRM/KMS, evdev touch) reusing `apps/bms/ui` and `apps/cooler/ui`; reads the three serial links. No reporting of its own. |
 
