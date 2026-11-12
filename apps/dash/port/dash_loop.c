@@ -145,6 +145,8 @@ static const char *link_name(int i)
     return i == DASH_LINK_BMS ? "bms" : i == DASH_LINK_COOL_L ? "cool-l" : "cool-r";
 }
 
+static void send_cmd(dash_app_t *a, int idx, const char *cmd, uint32_t now);
+
 static void console_cmd(dash_app_t *a, const char *line, uint32_t now)
 {
     int idx;
@@ -160,9 +162,15 @@ static void console_cmd(dash_app_t *a, const char *line, uint32_t now)
         printf("usage: l|r|b <cmd>\n");
         return;
     }
+    send_cmd(a, idx, line + 2, now);
+}
+
+/* Send one console command to a node and track its reply. */
+static void send_cmd(dash_app_t *a, int idx, const char *cmd, uint32_t now)
+{
     char buf[LINK_LINE_MAX];
     uint32_t id = 0;
-    const size_t n = dash_cmd_line(&a->d, line + 2, buf, sizeof buf, &id);
+    const size_t n = dash_cmd_line(&a->d, cmd, buf, sizeof buf, &id);
     if (n == 0 || a->port[idx].fd < 0) {
         printf("%s: not sent\n", link_name(idx));
         return;
@@ -258,6 +266,14 @@ static void step(dash_app_t *a, uint32_t now)
         port_read(a, i, now);
     }
     console_poll(a, now);
+    for (int side = 0; side < 2; side++) {
+        const char *cmd = dash_take_cmd(&a->d, side);   /* a long press on a gauge */
+        if (cmd != NULL) {
+            printf("%c %s\n", side == 0 ? 'l' : 'r', cmd);
+            send_cmd(a, DASH_LINK_COOL_L + side, cmd, now);
+            fflush(stdout);
+        }
+    }
     dash_tick(&a->d, now);
     expire_pending(a, now);
     dash_ui_update(&a->d, now);

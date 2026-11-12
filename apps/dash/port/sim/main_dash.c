@@ -7,7 +7,7 @@
  * missing path leaves that link down; an unreadable one is reopened every second.
  *
  * SIM_SCRIPT keys: l / r tap left / right, c tap centre, C long press on the
- * centre. The mouse is the touch screen; q / Esc quit.
+ * centre, L / R long press on the left / right gauge (pump + fan mode). The mouse is the touch screen; q / Esc quit.
  *
  * stdin console: "l <cmd>", "r <cmd>", "b <cmd>" send <cmd> to the cooling L,
  * cooling R or BMS node and print "rc=<n> <text>" when its reply arrives, or
@@ -56,6 +56,8 @@ static void on_key(char key, void *ctx)
     case 'r': on_ui_input(DASH_IN_TAP_RIGHT, NULL); break;
     case 'c': on_ui_input(DASH_IN_TAP_CENTRE, NULL); break;
     case 'C': on_ui_input(DASH_IN_LONG_CENTRE, NULL); break;
+    case 'L': on_ui_input(DASH_IN_LONG_LEFT, NULL); break;
+    case 'R': on_ui_input(DASH_IN_LONG_RIGHT, NULL); break;
     default: break;
     }
 }

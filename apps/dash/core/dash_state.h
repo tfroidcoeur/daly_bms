@@ -21,7 +21,10 @@
 
 typedef enum { DASH_LINK_BMS, DASH_LINK_COOL_L, DASH_LINK_COOL_R, DASH_LINK_COUNT } dash_link_id_t;
 typedef enum { DASH_VIEW_BANK, DASH_VIEW_PACK1, DASH_VIEW_PACK2, DASH_VIEW_PACK3, DASH_VIEW_COUNT } dash_view_t;
-typedef enum { DASH_IN_TAP_LEFT, DASH_IN_TAP_RIGHT, DASH_IN_TAP_CENTRE, DASH_IN_LONG_CENTRE } dash_input_t;
+typedef enum {
+    DASH_IN_TAP_LEFT, DASH_IN_TAP_RIGHT, DASH_IN_TAP_CENTRE, DASH_IN_LONG_CENTRE,
+    DASH_IN_LONG_LEFT, DASH_IN_LONG_RIGHT,
+} dash_input_t;
 
 typedef struct {
     bool up;
@@ -40,6 +43,7 @@ typedef struct {
     bool outputs_known;         /* st is fresh: its pump/fan state is current */
     bool have_st;               /* a cool line has been decoded */
     cooler_status_t disp;       /* st aged for display; see dash_cool_status */
+    const char *out_cmd;        /* queued by a long press, sent by the loop; see dash_take_cmd */
 } dash_cool_t;
 
 /* The latest "rep" line seen; `seq` counts them, so a caller notices a new one. */
@@ -70,6 +74,17 @@ void dash_init(dash_state_t *d, uint32_t now_ms);
 void dash_on_line(dash_state_t *d, dash_link_id_t from, const char *line, uint32_t now_ms);
 void dash_tick(dash_state_t *d, uint32_t now_ms);
 void dash_input(dash_state_t *d, dash_input_t in, uint32_t now_ms);
+
+/*
+ * A long press on a gauge steps that side's pump + fan mode:
+ * AUTO -> manual ON -> manual OFF -> AUTO (TOO HOT skips OFF: ON -> AUTO).
+ * It queues the console command ("out on", "out off", "out auto") for the
+ * node, which applies it and reports the new mode in its next cool line. With
+ * no signal (link lost, stale, fault, bus off, ...) nothing is queued: the
+ * node keeps both outputs ON in AUTO and would refuse a manual mode anyway.
+ * dash_take_cmd returns the queued command once (NULL if none) and clears it.
+ */
+const char *dash_take_cmd(dash_state_t *d, int side);
 
 /* The aged status the UI shows for side 0 (L) or 1 (R); NULL for another side. */
 const cooler_status_t *dash_cool_status(const dash_state_t *d, int side);

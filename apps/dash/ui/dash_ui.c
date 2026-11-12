@@ -42,7 +42,12 @@ static void centre_event_cb(lv_event_t *e)
 static void side_event_cb(lv_event_t *e)
 {
     const lv_obj_t *zone = lv_event_get_current_target(e);
-    emit(zone == g.zone[DASH_ZONE_LEFT] ? DASH_IN_TAP_LEFT : DASH_IN_TAP_RIGHT);
+    const bool left = zone == g.zone[DASH_ZONE_LEFT];
+    if (lv_event_get_code(e) == LV_EVENT_LONG_PRESSED) {
+        emit(left ? DASH_IN_LONG_LEFT : DASH_IN_LONG_RIGHT);
+    } else {
+        emit(left ? DASH_IN_TAP_LEFT : DASH_IN_TAP_RIGHT);
+    }
 }
 
 /* Every descendant hands its events on, so a touch anywhere in a zone is the zone's. */
@@ -100,6 +105,8 @@ void dash_ui_create(lv_obj_t *screen, dash_state_t *d,
     lv_obj_add_event_cb(centre, centre_event_cb, LV_EVENT_LONG_PRESSED, NULL);
     lv_obj_add_event_cb(g.zone[DASH_ZONE_LEFT], side_event_cb, LV_EVENT_SHORT_CLICKED, NULL);
     lv_obj_add_event_cb(g.zone[DASH_ZONE_RIGHT], side_event_cb, LV_EVENT_SHORT_CLICKED, NULL);
+    lv_obj_add_event_cb(g.zone[DASH_ZONE_LEFT], side_event_cb, LV_EVENT_LONG_PRESSED, NULL);
+    lv_obj_add_event_cb(g.zone[DASH_ZONE_RIGHT], side_event_cb, LV_EVENT_LONG_PRESSED, NULL);
 
     for (lv_indev_t *in = lv_indev_get_next(NULL); in != NULL; in = lv_indev_get_next(in)) {
         if (lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER) {

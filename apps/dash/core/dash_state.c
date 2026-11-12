@@ -164,7 +164,29 @@ void dash_input(dash_state_t *d, dash_input_t in, uint32_t now_ms)
             c->detail = !c->detail;
         break;
     }
+    case DASH_IN_LONG_LEFT:
+    case DASH_IN_LONG_RIGHT: {
+        dash_cool_t *c = &d->cool[in == DASH_IN_LONG_LEFT ? 0 : 1];
+        const cooler_status_t *s = &c->disp;
+        const bool signal = c->outputs_known &&
+                            (s->src == SRC_OK || (s->src == SRC_WAITING && s->in_grace));
+        if (!signal) break;
+        switch (s->pump_ovr) {
+        case OVR_AUTO: c->out_cmd = "out on"; break;
+        case OVR_ON:   c->out_cmd = s->band == BAND_TOO_HOT ? "out auto" : "out off"; break;
+        default:       c->out_cmd = "out auto"; break;
+        }
+        break;
     }
+    }
+}
+
+const char *dash_take_cmd(dash_state_t *d, int side)
+{
+    if (side != 0 && side != 1) return NULL;
+    const char *cmd = d->cool[side].out_cmd;
+    d->cool[side].out_cmd = NULL;
+    return cmd;
 }
 
 const cooler_status_t *dash_cool_status(const dash_state_t *d, int side)

@@ -21,13 +21,19 @@ links at `$XDG_RUNTIME_DIR/lier-{bms,cool-l,cool-r}`, and stops all of them on e
 `sim_dash [--res 1920x720] [--zoom N] --bms PATH --cool-l PATH --cool-r PATH`
 A link without a path stays down; a link that disappears is reopened every second.
 The mouse is the touch screen: tap a gauge or the centre, long-press the centre.
+A long press on a gauge steps that side's pump + fan mode: auto, manual ON,
+manual OFF, auto again (while TOO HOT, manual ON goes straight back to auto).
+The dashboard sends `out on|off|auto` to the node and shows the mode the node
+reports. Without a signal (link lost, stale or faulty temperature, bus off)
+the press does nothing: the node keeps pump and fan ON in auto.
 
 Console on stdin: `l <cmd>`, `r <cmd>`, `b <cmd>` send a command to cooling L,
 cooling R or the BMS node, and print `rc=<n> <text>` when the reply arrives, or
-`timeout` after 2 s. For example `l out pump on`. The BMS node has no commands,
+`timeout` after 2 s. For example `l out on`. The BMS node has no commands,
 so `b <cmd>` answers with an unknown-command code.
 
-`SIM_SCRIPT` keys: `l` / `r` tap left / right, `c` tap centre, `C` long press on the centre.
+`SIM_SCRIPT` keys: `l` / `r` tap left / right, `c` tap centre, `C` long press on the centre,
+`L` / `R` long press on the left / right gauge.
 `SIM_SHOT_DIR` and `SIM_QUIT_MS` work as in the other simulators.
 
 # CM5 build and bench (`lier-dash`)

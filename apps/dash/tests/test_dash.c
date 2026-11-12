@@ -26,6 +26,24 @@ static void cool_line(char *buf, size_t cap, cooler_src_t src, cooler_band_t ban
     cooler_link_encode_status(&s, 1, buf, cap);
 }
 
+/* Side L reports `ovr` in band `band`; returns after the dash has seen it at `t`. */
+static void feed_mode(dash_state_t *d, cooler_src_t src, cooler_band_t band, cooler_ovr_t ovr,
+                      uint32_t t)
+{
+    char line[512];
+    cooler_status_t s;
+    memset(&s, 0, sizeof s);
+    s.src = src;
+    s.band = band;
+    s.have_valid = true;
+    s.motor_c = 60;
+    s.pump_ovr = s.fan_ovr = ovr;
+    s.pump_on = s.fan_on = ovr != OVR_OFF;
+    cooler_link_encode_status(&s, 1, line, sizeof line);
+    dash_on_line(d, DASH_LINK_COOL_L, line, t);
+    dash_tick(d, t);
+}
+
 static void bms_line(char *buf, size_t cap, bool pack2_online)
 {
     static system_model_t m;
@@ -313,6 +331,63 @@ static void test_rep(void)
     CHECK(d.last_rep.from == DASH_LINK_BMS && d.last_rep.text[0] == '\0');
 }
 
+/* Long press on a gauge: AUTO -> ON -> OFF -> AUTO, one command per press. */
+static void test_long_press_cycles_mode(void)
+{
+    dash_state_t d;
+    dash_init(&d, 0);
+    dash_on_line(&d, DASH_LINK_COOL_L, HELLO_L, 0);
+    CHECK(dash_take_cmd(&d, 0) == NULL);
+
+    feed_mode(&d, SRC_OK, BAND_NORMAL, OVR_AUTO, 100);
+    dash_input(&d, DASH_IN_LONG_LEFT, 100);
+    const char *c = dash_take_cmd(&d, 0);
+    CHECK(c != NULL && strcmp(c, "out on") == 0);
+    CHECK(dash_take_cmd(&d, 0) == NULL);              /* taken once */
+    CHECK(dash_take_cmd(&d, 1) == NULL);              /* the other side is untouched */
+    CHECK(!d.cool[0].detail);                         /* a long press does not open the page */
+
+    feed_mode(&d, SRC_OK, BAND_NORMAL, OVR_ON, 200);
+    dash_input(&d, DASH_IN_LONG_LEFT, 200);
+    c = dash_take_cmd(&d, 0);
+    CHECK(c != NULL && strcmp(c, "out off") == 0);
+
+    feed_mode(&d, SRC_OK, BAND_NORMAL, OVR_OFF, 300);
+    dash_input(&d, DASH_IN_LONG_LEFT, 300);
+    c = dash_take_cmd(&d, 0);
+    CHECK(c != NULL && strcmp(c, "out auto") == 0);
+
+    /* TOO HOT: manual OFF is not allowed, so ON goes back to AUTO */
+    feed_mode(&d, SRC_OK, BAND_TOO_HOT, OVR_ON, 400);
+    dash_input(&d, DASH_IN_LONG_LEFT, 400);
+    c = dash_take_cmd(&d, 0);
+    CHECK(c != NULL && strcmp(c, "out auto") == 0);
+
+    /* the right gauge goes to its own side */
+    dash_input(&d, DASH_IN_LONG_RIGHT, 500);
+    CHECK(dash_take_cmd(&d, 1) == NULL);              /* R has never reported: no signal */
+}
+
+/* No signal: the node keeps both outputs ON in AUTO; a long press sends nothing. */
+static void test_long_press_without_signal(void)
+{
+    dash_state_t d;
+    dash_init(&d, 0);
+    dash_on_line(&d, DASH_LINK_COOL_L, HELLO_L, 0);
+    const cooler_src_t bad[] = { SRC_STALE, SRC_FAULT, SRC_BUS_OFF, SRC_CFG_INVALID, SRC_WAITING };
+    uint32_t t = 100;
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++, t += 100) {
+        feed_mode(&d, bad[i], BAND_NORMAL, OVR_AUTO, t);
+        dash_input(&d, DASH_IN_LONG_LEFT, t);
+        CHECK(dash_take_cmd(&d, 0) == NULL);
+    }
+    /* link lost: the last status said OK, but it is too old */
+    feed_mode(&d, SRC_OK, BAND_NORMAL, OVR_AUTO, 1000);
+    dash_tick(&d, 1000 + LINK_LOST_MS);
+    dash_input(&d, DASH_IN_LONG_LEFT, 1000 + LINK_LOST_MS);
+    CHECK(dash_take_cmd(&d, 0) == NULL);
+}
+
 int main(void)
 {
     static const struct { const char *name; void (*fn)(void); } tests[] = {
@@ -332,6 +407,8 @@ int main(void)
         { "wrong link, garbage", test_wrong_link_and_garbage },
         { "bms lost",           test_bms_lost },
         { "cmd ids",            test_cmd_ids },
+        { "long press cycles",  test_long_press_cycles_mode },
+        { "long press no signal", test_long_press_without_signal },
     };
     for (unsigned i = 0; i < sizeof tests / sizeof tests[0]; i++) {
         const int before = g_fail;

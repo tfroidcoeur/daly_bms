@@ -22,7 +22,7 @@ Constants live in `lib/link/link_proto.h`; the line assembler is
 | node to CM5 | `bms` | `seq`, `s`: the snapshot_json object, unchanged | every 1000 ms |
 | node to CM5 | `rep` | `id`, `rc`, `text` (output lines joined with `\n`) | reply to `cmd` |
 | CM5 to node | `hb` | `seq` | every 1000 ms |
-| CM5 to node | `cmd` | `id`, `line` (a console command, e.g. `out pump on`) | on demand |
+| CM5 to node | `cmd` | `id`, `line` (a console command, e.g. `out on`) | on demand |
 
 ## Encoding rules
 
@@ -52,10 +52,10 @@ Constants live in `lib/link/link_proto.h`; the line assembler is
 
 ```
 {"t":"hello","v":1,"node":"cool","side":"L","fw":"0.1.0"}
-{"t":"cfg","pump_on":"45","fan_on":"60"}
-{"t":"cool","seq":42,"src":"ok","band":"normal","grace":0,"valid":1,"motor":55,"hs_ok":1,"hs":48,"pump":1,"fan":0,"pump_ovr":"auto","fan_ovr":"auto","age":120,"vage":-1,"min":20,"max":61,"n":812}
+{"t":"cfg","pump_on":"45","pump_off":"40"}
+{"t":"cool","seq":42,"src":"ok","band":"normal","grace":0,"valid":1,"motor":55,"hs_ok":1,"hs":48,"pump":1,"fan":1,"pump_ovr":"auto","fan_ovr":"auto","age":120,"vage":-1,"min":20,"max":61,"n":812}
 {"t":"bms","seq":7,"s":{"...":"snapshot_json object, see bms/remote-protocol.md"}}
-{"t":"rep","id":3,"rc":0,"text":"pump on\nok"}
+{"t":"rep","id":3,"rc":0,"text":"ovr=on"}
 {"t":"hb","seq":19}
-{"t":"cmd","id":3,"line":"out pump on"}
+{"t":"cmd","id":3,"line":"out on"}
 ```

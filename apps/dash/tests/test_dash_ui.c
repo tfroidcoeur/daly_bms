@@ -149,11 +149,14 @@ static void test_zone_events(void)
     lv_obj_send_event(dash_ui_zone(DASH_ZONE_LEFT), LV_EVENT_SHORT_CLICKED, NULL);
     lv_obj_send_event(dash_ui_zone(DASH_ZONE_RIGHT), LV_EVENT_SHORT_CLICKED, NULL);
     lv_obj_send_event(dash_ui_zone(DASH_ZONE_LEFT), LV_EVENT_LONG_PRESSED, NULL);
-    CHECK_EQ(g_n_in, 4);
+    lv_obj_send_event(dash_ui_zone(DASH_ZONE_RIGHT), LV_EVENT_LONG_PRESSED, NULL);
+    CHECK_EQ(g_n_in, 6);
     CHECK_EQ(g_in[0], DASH_IN_TAP_CENTRE);
     CHECK_EQ(g_in[1], DASH_IN_LONG_CENTRE);
     CHECK_EQ(g_in[2], DASH_IN_TAP_LEFT);
     CHECK_EQ(g_in[3], DASH_IN_TAP_RIGHT);
+    CHECK_EQ(g_in[4], DASH_IN_LONG_LEFT);
+    CHECK_EQ(g_in[5], DASH_IN_LONG_RIGHT);
     CHECK(g_ctx_seen == &ctx_token);
 
     /* a touch on a child (the battery, the gauge's detail page) reaches the zone */

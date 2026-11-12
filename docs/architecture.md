@@ -281,7 +281,7 @@ one link per node. The full contract is in
   a second in the format the club website already takes
   ([remote-protocol.md](bms/remote-protocol.md)); the cooling nodes send their
   state four times a second. Each node announces itself with `hello`.
-- **CM5 to node: commands**, the console commands (`cfg set`, `out pump|fan`,
+- **CM5 to node: commands**, the console commands (`cfg set`, `out on|off|auto`,
   `status`), carried with an id the reply echoes.
 - **Heartbeat** both ways, so each end can show the other as gone.
 
@@ -295,7 +295,10 @@ the screen, not retried blindly.
    heartbeat is shown nowhere but on the CM5 itself, and changes no node's
    behaviour.
 2. **Every command from the CM5 expires.** Manual overrides already time out
-   (`COOLER_DEFAULT_OVERRIDE_MS`, 10 min). A future command that changes
+   (`COOLER_DEFAULT_OVERRIDE_MS`, 10 min). Pump and fan share one mode (auto,
+   manual ON, manual OFF), stepped by a long press on a gauge. Without a
+   signal the node cancels a manual mode, runs both ON in auto, and refuses a
+   new manual mode until the signal is back. A future command that changes
    behaviour gets the same treatment.
 3. **Settings live on the node.** A setting changed on the dashboard is
    written to the node's NVS by the node; the CM5 holds no setting a node
