@@ -15,7 +15,6 @@
 #include "bms_link.h"
 #include "driver/uart.h"
 #include "esp_log.h"
-#include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -35,19 +34,18 @@
 #define LINK_TASK_PRIO 1
 #define LINK_TASK_STACK 14336   /* bms_link_encode uses SNAPSHOT_JSON_MAX of stack */
 
-/* RX -1 means not wired: no pin to clash. */
-#define PIN_CLASH(p) ((p) >= 0 && ((p) == BOARD_CAN_TX || (p) == BOARD_CAN_RX || (p) == BOARD_BTN_GPIO))
-#if PIN_CLASH(LINK_TX_GPIO) || PIN_CLASH(LINK_RX_GPIO)
-#error "CM5 link pins clash with BOARD_CAN_TX/RX or BOARD_BTN_GPIO"
-#endif
+/* Enum constants from board.h: #if would read them as 0, so assert instead.
+ * RX -1 means not wired: no pin to clash. */
+#define PIN_OK(p) ((p) < 0 || ((p) != (int)BOARD_CAN_TX && (p) != (int)BOARD_CAN_RX && \
+                               (p) != (int)BOARD_BTN_GPIO))
+_Static_assert(PIN_OK(LINK_TX_GPIO) && PIN_OK(LINK_RX_GPIO),
+               "CM5 link pins clash with BOARD_CAN_TX/RX or BOARD_BTN_GPIO");
+_Static_assert(LINK_RX_GPIO < 0 || LINK_TX_GPIO != LINK_RX_GPIO,
+               "CM5 link TX and RX are the same pin");
 #ifdef CONFIG_BMS_VICTRON_SEPARATE_BUS
-#if LINK_TX_GPIO == CONFIG_BMS_VICTRON_TX_GPIO || LINK_TX_GPIO == CONFIG_BMS_VICTRON_RX_GPIO || \
-    (LINK_RX_GPIO >= 0 && LINK_RX_GPIO == CONFIG_BMS_VICTRON_TX_GPIO) || LINK_RX_GPIO == CONFIG_BMS_VICTRON_RX_GPIO
-#error "CM5 link pins clash with the Victron second-bus pins"
-#endif
-#endif
-#if LINK_RX_GPIO >= 0 && LINK_TX_GPIO == LINK_RX_GPIO
-#error "CM5 link TX and RX are the same pin"
+#define VPIN_OK(p) ((p) < 0 || ((p) != CONFIG_BMS_VICTRON_TX_GPIO && (p) != CONFIG_BMS_VICTRON_RX_GPIO))
+_Static_assert(VPIN_OK(LINK_TX_GPIO) && VPIN_OK(LINK_RX_GPIO),
+               "CM5 link pins clash with the Victron second-bus pins");
 #endif
 
 static const char *TAG = "cm5link";
@@ -55,7 +53,7 @@ static const char *TAG = "cm5link";
 static link_tx_t   g_tx;       /* ~8 KB */
 static link_node_t g_node;     /* ~4.8 KB: never on a stack */
 static char        g_out[LINK_LINE_MAX + 1];
-static char        g_inbuf[LINK_LINE_MAX + 1];
+static char        g_inbuf[320]   /* hb and cmd lines only */;
 
 static system_model_t    g_shared;   /* written by the CAN loop under g_lock */
 static bool              g_have;
@@ -66,7 +64,13 @@ static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 static int uart_write_cb(void *user, const char *buf, size_t n)
 {
     (void)user;
-    const int r = uart_tx_chars(LINK_UART, buf, n);   /* never blocks */
+    /* Only what the 16 kB ring has room for, so uart_write_bytes never waits;
+     * link_tx keeps the rest as its pending tail. */
+    size_t room = 0;
+    if (uart_get_tx_buffer_free_size(LINK_UART, &room) != ESP_OK || room == 0) {
+        return 0;
+    }
+    const int r = uart_write_bytes(LINK_UART, buf, n < room ? n : room);
     return r < 0 ? 0 : r;
 }
 
@@ -111,10 +115,19 @@ static void link_task(void *arg)
     link_line_init(&ll, g_inbuf, sizeof g_inbuf);
 
     uint32_t last_bms = now_ms() - LINK_BMS_PERIOD_MS, seq = 0;
+    const uint32_t t0 = now_ms();
+    bool hwm_logged = false;
     for (;;) {
         const uint32_t now = now_ms();
+        if (!hwm_logged && now - t0 >= 10000) {
+            hwm_logged = true;
+            ESP_LOGI(TAG, "stack high-water: %u of %d bytes free",
+                     (unsigned)uxTaskGetStackHighWaterMark(NULL), LINK_TASK_STACK);
+        }
         link_tx_poll(&g_tx);
-        link_rx(&ll, now);
+        if (LINK_RX_GPIO >= 0) {
+            link_rx(&ll, now);
+        }
         (void)link_node_hello_due(&g_node, now);
 
         if ((uint32_t)(now - last_bms) >= LINK_BMS_PERIOD_MS) {
@@ -171,7 +184,10 @@ void cm5_link_start(void)
     g_node.user = NULL;
     link_tx_init(&g_tx, uart_write_cb, NULL);
     link_node_init(&g_node, now_ms());
-    xTaskCreate(link_task, "cm5link", LINK_TASK_STACK, NULL, LINK_TASK_PRIO, NULL);
+    if (xTaskCreate(link_task, "cm5link", LINK_TASK_STACK, NULL, LINK_TASK_PRIO, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "cannot start the link task; no CM5 link");
+        return;
+    }
     ESP_LOGI(TAG, "UART1 tx=%d rx=%d", LINK_TX_GPIO, LINK_RX_GPIO);
 }
 
