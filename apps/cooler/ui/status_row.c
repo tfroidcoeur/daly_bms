@@ -21,11 +21,12 @@
 #define COL_FAN_ON   UI_COL_NORMAL
 #define COL_MANUAL   UI_COL_HOT
 #define COL_WATER    lv_color_hex(0xA8ECFF)
-#define DROP_X       48     /* the drop, just past the top end of the tube */
+#define DROP_X       52     /* the drop, just past the top end of the tube */
 #define DROP_Y0      15
 #define DROP_FALL    26
-#define DROP_W       6
-#define DROP_H       8
+#define DROP_W       9
+#define DROP_H       12
+#define DROP_ROOM    8      /* extra width of the pump icon for the drop */
 
 static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
 {
@@ -129,7 +130,7 @@ static void drop_animate(lv_obj_t *drop, bool on)
         lv_anim_set_var(&a, drop);
         lv_anim_set_exec_cb(&a, drop_cb);
         lv_anim_set_values(&a, 0, 100);
-        lv_anim_set_duration(&a, 900);
+        lv_anim_set_duration(&a, 450);
         lv_anim_set_repeat_delay(&a, 1600);
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
@@ -153,6 +154,8 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
      * inside of the tube, and while ON the strip slides one pitch along it, over and over,
      * so the screw seems to turn and carry water up. A drop of water falls from the top
      * end of the tube now and then (see drop_cb). */
+    lv_obj_set_width(r->pump.icon, ICON_SZ + DROP_ROOM);   /* room for the drop, on the right */
+    lv_obj_align(r->pump.icon, LV_ALIGN_TOP_MID, -dx + DROP_ROOM / 2, top);
     lv_obj_t *tube = plain(r->pump.icon, 48, 30);
     lv_obj_set_pos(tube, 4, 13);
     lv_obj_set_style_transform_pivot_x(tube, 24, 0);
