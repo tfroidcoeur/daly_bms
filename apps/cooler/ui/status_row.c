@@ -1,5 +1,6 @@
 /*
- * Status row: pump and fan icons (bright when ON, dim when OFF, the fan turns while ON),
+ * Status row: pump and fan icons (bright when ON, dim when OFF; while ON the fan turns and
+ * the pump, drawn as an Archimedes screw in a tube, carries its flights up the tube),
  * an AUTO/MANUAL badge under each, the heatsink temperature and the CAN source label.
  * It sits in the bottom quarter of the round face, below the gauge's opening, with the
  * side label (L / R) if there is one. Objects are only touched when the value they show
@@ -12,6 +13,7 @@
 #include "ui_theme.h"
 
 #define ICON_SZ      56
+#define SCREW_PITCH  9
 #define HS_HIDDEN    (-1000)
 #define COL_OFF      lv_color_hex(0x3A404A)
 #define COL_PUMP_ON  UI_COL_COOL
@@ -27,10 +29,10 @@ static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
     return o;
 }
 
-static void shape(row_unit_t *u, int32_t x, int32_t y, int32_t w, int32_t h,
-                  int32_t radius, int32_t rot, int32_t pvx, int32_t pvy)
+static void shape(row_unit_t *u, lv_obj_t *parent, int32_t x, int32_t y, int32_t w,
+                  int32_t h, int32_t radius, int32_t rot, int32_t pvx, int32_t pvy)
 {
-    lv_obj_t *o = plain(u->icon, w, h);
+    lv_obj_t *o = plain(parent, w, h);
     lv_obj_set_pos(o, x, y);
     lv_obj_set_style_radius(o, radius, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
@@ -56,6 +58,7 @@ static void make_unit(lv_obj_t *parent, row_unit_t *u, const char *name, int32_t
 {
     u->icon = plain(parent, ICON_SZ, ICON_SZ);
     lv_obj_align(u->icon, LV_ALIGN_TOP_MID, dx, top);
+    u->moving = u->icon;
     u->n_parts = 0;
     u->state = -1;
     u->manual = -1;
@@ -64,25 +67,37 @@ static void make_unit(lv_obj_t *parent, row_unit_t *u, const char *name, int32_t
                            top + ICON_SZ + 22);
 }
 
-static void fan_rot_cb(void *obj, int32_t v)
+static void rot_cb(void *obj, int32_t v)
 {
     lv_obj_set_style_transform_rotation((lv_obj_t *)obj, v, 0);
 }
 
-static void fan_spin(lv_obj_t *icon, bool on)
+static void x_cb(void *obj, int32_t v)
 {
+    lv_obj_set_x((lv_obj_t *)obj, v);
+}
+
+/* The fan turns a full circle; the screw's flights slide one pitch up the tube. */
+static void unit_animate(lv_obj_t *obj, bool on, bool is_fan)
+{
+    lv_anim_exec_xcb_t cb = is_fan ? rot_cb : x_cb;
     if (on) {
         lv_anim_t a;
         lv_anim_init(&a);
-        lv_anim_set_var(&a, icon);
-        lv_anim_set_exec_cb(&a, fan_rot_cb);
-        lv_anim_set_values(&a, 0, 3600);
-        lv_anim_set_duration(&a, 1200);
+        lv_anim_set_var(&a, obj);
+        lv_anim_set_exec_cb(&a, cb);
+        if (is_fan) {
+            lv_anim_set_values(&a, 0, 3600);
+            lv_anim_set_duration(&a, 1200);
+        } else {
+            lv_anim_set_values(&a, -SCREW_PITCH, 0);
+            lv_anim_set_duration(&a, 400);
+        }
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
     } else {
-        lv_anim_delete(icon, fan_rot_cb);
-        lv_obj_set_style_transform_rotation(icon, 0, 0);
+        lv_anim_delete(obj, cb);
+        cb(obj, is_fan ? 0 : -SCREW_PITCH);
     }
 }
 
@@ -96,17 +111,36 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     make_unit(parent, &r->pump, "PUMP", -dx, top);
     make_unit(parent, &r->fan, "FAN", dx, top);
 
-    /* Pump: a drop, i.e. a square turned 45 degrees on top of a circle. */
-    shape(&r->pump, 17, 5, 22, 22, 3, 450, 11, 11);
-    shape(&r->pump, 15, 18, 26, 26, LV_RADIUS_CIRCLE, 0, 13, 13);
+    /* Pump: an Archimedes screw in a tilted tube. The tube (two walls and the shaft) is
+     * one container turned 30 degrees; the slanted flights sit in a strip clipped to the
+     * inside of the tube, and while ON the strip slides one pitch along it, over and over,
+     * so the screw seems to turn and carry water up. */
+    lv_obj_t *tube = plain(r->pump.icon, 48, 30);
+    lv_obj_set_pos(tube, 4, 13);
+    lv_obj_set_style_transform_pivot_x(tube, 24, 0);
+    lv_obj_set_style_transform_pivot_y(tube, 15, 0);
+    lv_obj_set_style_transform_rotation(tube, -300, 0);
+    lv_obj_t *inside = plain(tube, 40, 24);
+    lv_obj_set_pos(inside, 4, 3);
+    lv_obj_t *strip = plain(inside, 40 + SCREW_PITCH, 24);
+    lv_obj_set_pos(strip, -SCREW_PITCH, 0);
+    for (int32_t x = 0; x <= 40 + SCREW_PITCH - 4; x += SCREW_PITCH) {
+        shape(&r->pump, strip, x, -2, 4, 28, 2, -330, 2, 14);     /* flight */
+    }
+    shape(&r->pump, tube, 2, 0, 44, 3, 1, 0, 0, 0);             /* tube wall, top */
+    shape(&r->pump, tube, 2, 27, 44, 3, 1, 0, 0, 0);            /* tube wall, bottom */
+    shape(&r->pump, tube, 0, 14, 48, 3, 1, 0, 0, 0);            /* shaft */
+    r->pump.moving = strip;
 
     /* Fan: four blades around a hub; the container rotates. */
+    lv_obj_t *fi = r->fan.icon;
     for (int32_t i = 0; i < 4; i++) {
-        shape(&r->fan, 21, 3, 14, 24, LV_RADIUS_CIRCLE, i * 900, 7, 25);
+        shape(&r->fan, fi, 21, 3, 14, 24, LV_RADIUS_CIRCLE, i * 900, 7, 25);
     }
-    shape(&r->fan, 23, 23, 10, 10, LV_RADIUS_CIRCLE, 0, 5, 5);
-    lv_obj_set_style_transform_pivot_x(r->fan.icon, ICON_SZ / 2, 0);
-    lv_obj_set_style_transform_pivot_y(r->fan.icon, ICON_SZ / 2, 0);
+    shape(&r->fan, fi, 23, 23, 10, 10, LV_RADIUS_CIRCLE, 0, 5, 5);
+    lv_obj_set_style_transform_pivot_x(fi, ICON_SZ / 2, 0);
+    lv_obj_set_style_transform_pivot_y(fi, ICON_SZ / 2, 0);
+    r->fan.moving = fi;
 
     r->hs = small_label(parent, &lv_font_montserrat_20, UI_COL_DIM, "", 0, top + 12);
     lv_obj_add_flag(r->hs, LV_OBJ_FLAG_HIDDEN);
@@ -129,9 +163,7 @@ static void unit_update(row_unit_t *u, bool on, bool manual, lv_color_t on_col, 
         for (int i = 0; i < u->n_parts; i++) {
             lv_obj_set_style_bg_color(u->parts[i], on ? on_col : COL_OFF, 0);
         }
-        if (is_fan) {
-            fan_spin(u->icon, on);
-        }
+        unit_animate(u->moving, on, is_fan);
     }
     if (u->manual != (manual ? 1 : 0)) {
         u->manual = manual ? 1 : 0;

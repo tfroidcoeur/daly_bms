@@ -443,15 +443,12 @@ static void test_warnings_worst_first(void)
     dash_ui_create(scr, &g_d, on_input, NULL);
     lv_obj_t *centre = dash_ui_zone(DASH_ZONE_CENTRE);
 
-    /* none */
+    /* none: no band at all, and no placeholder text */
     all_packs_online();
     dash_ui_update(&g_d, 10);
-    lv_obj_t *none = label_with_text(centre, "NO WARNINGS");
-    CHECK(none != NULL);
-    lv_obj_t *band = none != NULL ? lv_obj_get_parent(none) : centre;
-    CHECK(!lv_color_eq(lv_obj_get_style_bg_color(band, 0), UI_COL_TOO_HOT));
+    CHECK(!shows_text(centre, "NO WARNINGS"));
 
-    /* a warning only: shown, but the band is not red */
+    /* a warning only: the band appears, but it is not red */
     g_d.bms.pack[0].soc_pct_x10 = 150;      /* low SoC: a warning */
     dash_ui_update(&g_d, 20);
     warning_set_t ws;
@@ -459,8 +456,19 @@ static void test_warnings_worst_first(void)
     CHECK_EQ(ws.count, 1);
     char warn[64], alarm[64];
     warnings_format(&ws.item[0], warn, sizeof warn);
-    CHECK(label_with_text(centre, warn) != NULL);
+    lv_obj_t *lw0 = label_with_text(centre, warn);
+    CHECK(lw0 != NULL);
+    lv_obj_t *band = lw0 != NULL ? lv_obj_get_parent(lw0) : centre;
+    CHECK(shown(band));
     CHECK(!lv_color_eq(lv_obj_get_style_bg_color(band, 0), UI_COL_TOO_HOT));
+
+    /* cleared again: the band goes away */
+    g_d.bms.pack[0].soc_pct_x10 = 800;
+    dash_ui_update(&g_d, 25);
+    CHECK(!shown(band));
+    g_d.bms.pack[0].soc_pct_x10 = 150;
+    dash_ui_update(&g_d, 27);
+    CHECK(shown(band));
 
     /* then an alarm on a later pack: it goes first and the band turns red */
     g_d.bms.pack[2].online = false;

@@ -3,9 +3,9 @@
  *
  * The body holds, over the battery's fill: the title and view dots (always),
  * then one of three groups - the main view (SoC, current arc, V/W, extras), the
- * pack's cells, or the bank's three packs - and the warnings band. Everything
- * is placed in fractions of the body's content height, so the column scales
- * with the centre rect.
+ * pack's cells, or the bank's three packs - and the warnings band, shown only while
+ * there is a warning or alarm. Everything is placed in fractions of the body's
+ * content height, so the column scales with the centre rect.
  */
 #include "bms_centre.h"
 
@@ -668,7 +668,8 @@ static void bank_update(bms_centre_t *c, const dash_state_t *d)
     }
 }
 
-static void warn_update(bms_centre_t *c, const dash_state_t *d)
+/* Fills the band worst first and returns how many warnings and alarms there are. */
+static int warn_update(bms_centre_t *c, const dash_state_t *d)
 {
     warning_set_t ws;
     warnings_evaluate(&d->bms, &ws);
@@ -683,7 +684,7 @@ static void warn_update(bms_centre_t *c, const dash_state_t *d)
     }
 
     const bool alarm = warnings_any_alarm(&ws);
-    const lv_color_t bg = alarm ? UI_COL_TOO_HOT : n > 0 ? lv_color_hex(0x3A2E08) : UI_COL_TRACK;
+    const lv_color_t bg = alarm ? UI_COL_TOO_HOT : lv_color_hex(0x3A2E08);
     set_bg_color(c->warn, bg);
     set_bg_opa(c->warn, alarm ? (lv_opa_t)230 : (lv_opa_t)200);
 
@@ -697,13 +698,14 @@ static void warn_update(bms_centre_t *c, const dash_state_t *d)
                 snprintf(line, sizeof line, "%s", buf);
             }
         } else {
-            snprintf(line, sizeof line, "%s", (i == 0) ? "NO WARNINGS" : "");
+            line[0] = '\0';
         }
         set_text(c->warn_l[i], line);
         set_color(c->warn_l[i], alarm || (i < n && order[i]->level == WARN_LEVEL_ALARM)
                                     ? UI_COL_TEXT
-                                    : n > 0 ? UI_COL_HOT : UI_COL_DIM);
+                                    : UI_COL_HOT);
     }
+    return n;
 }
 
 void bms_centre_update(bms_centre_t *c, const dash_state_t *d, uint32_t now_ms)
@@ -757,7 +759,6 @@ void bms_centre_update(bms_centre_t *c, const dash_state_t *d, uint32_t now_ms)
     for (int i = 0; i < BMS_PACK_COUNT - 1; i++) {
         show(c->div[i], bank_detail);
     }
-    show(c->warn, d->have_bms && !d->bms_detail);
 
     if (online && !d->bms_detail) {
         main_update(c, d, pack);
@@ -766,9 +767,9 @@ void bms_centre_update(bms_centre_t *c, const dash_state_t *d, uint32_t now_ms)
     } else if (bank_detail) {
         bank_update(c, d);
     }
-    if (d->have_bms && !d->bms_detail) {
-        warn_update(c, d);
-    }
+    /* the band is only there while there is something to say */
+    const int n_warn = d->have_bms && !d->bms_detail ? warn_update(c, d) : 0;
+    show(c->warn, n_warn > 0);
 }
 
 lv_obj_t *bms_centre_plot(const bms_centre_t *c)
