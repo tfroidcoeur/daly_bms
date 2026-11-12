@@ -189,4 +189,31 @@ config BMS_CAN_RS_GPIO
       breakout's Rs-to-GND resistor lifted at its GND end and wired to
       GPIO18 (docs/bms/bring-up-remote.md, step 0).
 
+config LIER_CM5_LINK
+    bool "Send snapshots to the CM5 dashboard over a UART"
+    default y
+    help
+      A low-priority task writes one `bms` line a second (and `hello`) on
+      UART1, 115200 8N1, using the link protocol in docs/dash/link-protocol.md.
+      Never waits for the CM5: a full buffer drops the line.
+
+config LIER_CM5_LINK_TX_GPIO
+    int "CM5 link TX GPIO (-> CM5 RX)"
+    default 2
+    range 0 48
+    depends on LIER_CM5_LINK
+    help
+      2 is P1 pin 9, one of the two free header pins.
+
+config LIER_CM5_LINK_RX_GPIO
+    int "CM5 link RX GPIO (<- CM5 TX, -1 = not wired)"
+    default -1 if BMS_VICTRON_SEPARATE_BUS
+    default 1
+    range -1 48
+    depends on LIER_CM5_LINK
+    help
+      1 is P1 pin 7, but the second Victron transceiver's R uses it
+      (BMS_VICTRON_SEPARATE_BUS), so with that bus fitted the default is -1:
+      TX only, no commands and no hb from the CM5. Share a ground with the CM5.
+
 endmenu

@@ -19,6 +19,7 @@
  * net.c the access point to reconnect to.
  */
 #include "run_remote.h"
+#include "cm5_link.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -324,6 +325,7 @@ void run_remote(void)
     if (!twai_link_start()) {
         ESP_LOGE(TAG, "CAN did not come up; check the transceiver wiring");
     }
+    cm5_link_start();
     vbms_t vbms;
     vbms_init(&vbms, VBMS_ENABLED);
     /* The virtual BMS's latest frames, until the poller's next request. */
@@ -341,7 +343,7 @@ void run_remote(void)
     const bool console_gate = wake == REMOTE_WAKE_BOOT;
     bool input_pending = false, input_long = false;
     char report_req[REMOTE_REQ_LEN + 1] = "";
-    uint32_t last_ui = 0, last_health = 0;
+    uint32_t last_ui = 0, last_health = 0, last_cm5 = 0;
     pwr_state_t last_state = pwr.state;
     uint32_t local_since = now_ms(), last_live = 0;
     bool live_started = false;
@@ -438,6 +440,11 @@ void run_remote(void)
                     last_wake = REMOTE_WAKE_TIMER;
                 }
             }
+        }
+
+        if (now - last_cm5 >= 1000) {
+            last_cm5 = now;
+            cm5_link_publish(&bus.model);   /* try-lock + memcpy; never waits */
         }
 
         /* ---- what power.c wants ---- */

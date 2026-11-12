@@ -1,6 +1,20 @@
 set(APP_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../..)
 set(LIB_ROOT ${APP_ROOT}/../../lib)
 
+set(LINK_SRCS)
+set(LINK_INCS)
+if(CONFIG_LIER_CM5_LINK)
+    set(LINK_SRCS
+        "cm5_link.c"
+        "${APP_ROOT}/core/bms_link.c"
+        "${LIB_ROOT}/link/link_json.c"
+        "${LIB_ROOT}/link/link_line.c"
+        "${LIB_ROOT}/link/link_node.c"
+        "${LIB_ROOT}/link/link_tx.c"
+        "${LIB_ROOT}/console/cmd.c")
+    set(LINK_INCS "${LIB_ROOT}/link" "${LIB_ROOT}/console")
+endif()
+
 idf_component_register(
     SRCS
         "main.c"
@@ -20,6 +34,7 @@ idf_component_register(
         "${APP_ROOT}/core/snapshot_json.c"
         "${APP_ROOT}/core/remote.c"
         "${APP_ROOT}/core/power.c"
+        ${LINK_SRCS}
         "${APP_ROOT}/ui/fonts/fixed_6x13.c"
         "${APP_ROOT}/ui/fonts/fixed_6x13b.c"
         "${APP_ROOT}/ui/fonts/fixed_7x14.c"
@@ -40,6 +55,7 @@ idf_component_register(
         "${APP_ROOT}/core"
         "${APP_ROOT}/ui"
         "${APP_ROOT}/ui/fonts"
+        ${LINK_INCS}
     REQUIRES
         driver esp_driver_gpio esp_driver_spi esp_driver_twai esp_lcd esp_timer
         esp_wifi esp_netif esp_event nvs_flash

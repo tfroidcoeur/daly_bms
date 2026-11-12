@@ -94,3 +94,18 @@ first (`sudo systemctl disable --now lightdm` or similar).
 4. Tap the gauges and the centre; long-press the centre (600 ms) for the detail view.
 5. Pull the cable: the gauge shows NO DATA within 3 s. Reconnect: it recovers within a second or so.
 6. `sudo systemctl kill -s TERM lier-dash`: it stops at once and restarts after 1 s.
+
+## BMS node link (ESP32-S3 firmware)
+
+With `CONFIG_LIER_CM5_LINK` (default y) the BMS firmware sends one `bms` line a
+second, plus `hello`, on UART1 (115200 8N1). Default pins, set in menuconfig
+under "Daly BMS monitor": TX = GPIO2 (P1 pin 9, `LIER_CM5_LINK_TX_GPIO`),
+RX = GPIO1 (P1 pin 7, `LIER_CM5_LINK_RX_GPIO`). The build stops with `#error`
+if either pin equals the CAN, button or (with a second bus) Victron pins.
+Share a ground with the CM5. 3.3 V logic.
+
+### Bench check (pending hardware, not yet done)
+
+1. Flash the S3. Connect GPIO2 to the RX of a USB-serial adapter (and GND).
+2. On the workstation: `sim_dash --bms /dev/ttyUSB0`. The screen shows the real bank.
+3. Unplug the adapter: the S3's screen and the Victron frames carry on unchanged.

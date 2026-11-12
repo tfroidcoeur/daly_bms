@@ -45,6 +45,11 @@
  * the JTAG_SEL_ENABLE eFuse is burned, which it is not from the factory. It is
  * used for CAN RX rather than TX so the pin is held at a defined level at boot:
  * the transceiver's R output idles high (recessive).
+ *
+ * The CM5 dashboard link (CONFIG_LIER_CM5_LINK, UART1) takes the two free
+ * header pins: GPIO2 (P1 pin 9) is TX and GPIO1 (P1 pin 7) is RX by default
+ * (CONFIG_LIER_CM5_LINK_TX_GPIO / _RX_GPIO). They must not collide with the
+ * CAN, button or second-bus pins; cm5_link.c checks at compile time.
  */
 #define BOARD_CAN_TX GPIO_NUM_17 /* P1 pin 13 -> transceiver D */
 #define BOARD_CAN_RX GPIO_NUM_3  /* P1 pin 11 <- transceiver R */
