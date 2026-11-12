@@ -28,6 +28,7 @@ typedef struct {
     uint32_t               bitrate;      /* active bit rate, 0 = not locked / n.a. */
     const char            *src_label;    /* e.g. "vcan0 - 0x281" */
     uint32_t               now_ms;
+    bool                   outputs_unknown; /* dash link down: pump/fan state in st is not current */
 } ui_model_t;
 
 typedef enum { UI_TAP_NONE, UI_TAP_ACK, UI_TAP_DETAIL } ui_tap_t;

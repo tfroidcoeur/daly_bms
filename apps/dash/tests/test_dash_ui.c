@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include "check.h"
+#include "cooler_link.h"
+#include "link_proto.h"
 #include "bms_battery.h"
 #include "bms_centre.h"
 #include "dash_layout.h"
@@ -181,6 +183,46 @@ static void test_side_detail_and_link_version(void)
     dash_ui_update(&g_d, 10);
     CHECK(shows_text(dash_ui_zone(DASH_ZONE_RIGHT), "LINK VERSION"));
     CHECK(shows_text(dash_ui_zone(DASH_ZONE_LEFT), "LINK L"));
+    lv_refr_now(NULL);
+}
+
+static void test_no_data_overlay_hides_outputs(void)
+{
+    lv_obj_t *scr = new_screen();
+    dash_init(&g_d, 0);
+    dash_ui_create(scr, &g_d, on_input, NULL);
+
+    cooler_status_t s;
+    memset(&s, 0, sizeof s);
+    s.src = SRC_OK;
+    s.band = BAND_NORMAL;
+    s.have_valid = true;
+    s.motor_c = 60;
+    s.pump_on = true;
+    char line[512];
+    cooler_link_encode_status(&s, 1, line, sizeof line);
+    dash_on_line(&g_d, DASH_LINK_COOL_L, line, 1000);
+    dash_tick(&g_d, 1100);
+    dash_ui_update(&g_d, 1100);
+    CHECK(!shows_text(scr, "PUMP ? - FAN ?"));
+
+    dash_tick(&g_d, 1000 + LINK_LOST_MS);       /* link lost */
+    CHECK_EQ(alarm_state_kind(&g_d.cool[0].alarm), ALARM_NO_DATA);
+    dash_ui_update(&g_d, 1000 + LINK_LOST_MS);
+    CHECK(shows_text(scr, "PUMP ? - FAN ?"));
+    CHECK(!shows_text(scr, "PUMP ON - FAN OFF"));
+    lv_refr_now(NULL);
+}
+
+static void test_bms_link_version(void)
+{
+    lv_obj_t *scr = new_screen();
+    dash_init(&g_d, 0);
+    dash_ui_create(scr, &g_d, on_input, NULL);
+    g_d.link[DASH_LINK_BMS].bad_version = true;
+    dash_ui_update(&g_d, 0);
+    CHECK(shows_text(dash_ui_zone(DASH_ZONE_CENTRE), "LINK VERSION"));
+    CHECK(!shows_text(dash_ui_zone(DASH_ZONE_CENTRE), "NO BMS DATA"));
     lv_refr_now(NULL);
 }
 
@@ -516,6 +558,8 @@ int main(void)
     test_centre_title_follows_view();
     test_zone_events();
     test_side_detail_and_link_version();
+    test_no_data_overlay_hides_outputs();
+    test_bms_link_version();
     test_centre_offline_and_lost();
     test_battery_fill_tracks_soc();
     test_battery_offline_empty();

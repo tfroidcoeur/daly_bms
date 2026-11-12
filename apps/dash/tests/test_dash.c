@@ -151,12 +151,14 @@ static void test_cool_link_lost(void)
     CHECK(d.link[DASH_LINK_COOL_L].up);
     CHECK_EQ(dash_cool_status(&d, 0)->src, SRC_OK);
     CHECK_EQ(dash_cool_status(&d, 0)->sample_age_ms, 100);
+    CHECK(d.cool[0].outputs_known);
     dash_tick(&d, 1000 + LINK_LOST_MS - 1);
     CHECK(d.link[DASH_LINK_COOL_L].up);
     dash_tick(&d, 1000 + LINK_LOST_MS);
     CHECK(!d.link[DASH_LINK_COOL_L].up);
     CHECK_EQ(dash_cool_status(&d, 0)->src, SRC_STALE);
     CHECK_EQ(alarm_state_kind(&d.cool[0].alarm), ALARM_NO_DATA);
+    CHECK(!d.cool[0].outputs_known);
 }
 
 static void test_boot_grace(void)
@@ -291,6 +293,19 @@ static void test_rep(void)
     CHECK_EQ(d.last_rep.seq, 1);
     CHECK(d.last_rep.from == DASH_LINK_COOL_L && d.last_rep.id == 7 && d.last_rep.rc == -2);
     CHECK(strcmp(d.last_rep.text, "bad") == 0);
+    {   /* too long: truncated with "...", not emptied */
+        char line[400];
+        char txt[201];
+        memset(txt, 'x', 200);
+        txt[200] = '\0';
+        snprintf(line, sizeof line, "{\"t\":\"rep\",\"id\":9,\"rc\":0,\"text\":\"%s\"}", txt);
+        dash_on_line(&d, DASH_LINK_COOL_L, line, 12);
+        CHECK_EQ(d.last_rep.seq, 2);
+        CHECK_EQ(strlen(d.last_rep.text), sizeof d.last_rep.text - 1);
+        CHECK(strcmp(d.last_rep.text + sizeof d.last_rep.text - 4, "...") == 0);
+        CHECK(d.last_rep.text[0] == 'x');
+        d.last_rep.seq = 1;
+    }
     dash_on_line(&d, DASH_LINK_COOL_R, "{\"t\":\"rep\",\"id\":8}", 20);   /* no rc: ignored */
     CHECK_EQ(d.last_rep.seq, 1);
     dash_on_line(&d, DASH_LINK_BMS, "{\"t\":\"rep\",\"id\":1,\"rc\":0}", 30);

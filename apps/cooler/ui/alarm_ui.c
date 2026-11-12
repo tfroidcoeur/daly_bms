@@ -427,6 +427,8 @@ static void update_outputs_line(alarm_ui_t *ov, const ui_model_t *m, alarm_kind_
     const cooler_status_t *st = m->st;
     if (st == NULL) {
         snprintf(t, sizeof t, "PUMP + FAN FORCED ON");
+    } else if (m->outputs_unknown) {
+        snprintf(t, sizeof t, "PUMP ? - FAN ?");
     } else if (kind == ALARM_TOO_HOT ? (st->band == BAND_TOO_HOT && st->src == SRC_OK)
                                      : (st->pump_on && st->fan_on)) {
         /* Data-lost alarms force both outputs ON; say so only while both really are. */

@@ -232,13 +232,14 @@ static bool is_hex(char c)
            (c >= 'A' && c <= 'F');
 }
 
-bool lj_get_str(const char *line, const char *key, char *out, size_t n)
+static bool get_str(const char *line, const char *key, char *out, size_t n, bool trunc)
 {
     const char *v;
     vtype_t t = V_OTHER;
     if (!find(line, key, &v, &t) || !v || t != V_STR || n == 0)
         return false;
     size_t o = 0;
+    bool cut = false;
     for (v++; *v && *v != '"'; v++) {
         char c = *v;
         if (c == '\\') {
@@ -259,14 +260,30 @@ bool lj_get_str(const char *line, const char *key, char *out, size_t n)
             default: c = *v; break; /* \" \\ \/ */
             }
         }
-        if (o + 1 >= n)
-            return false;
+        if (o + 1 >= n) {
+            if (!trunc)
+                return false;
+            cut = true;
+            continue;
+        }
         out[o++] = c;
     }
     if (*v != '"')
         return false;
     out[o] = '\0';
+    if (cut && o >= 3)
+        memcpy(out + o - 3, "...", 3);
     return true;
+}
+
+bool lj_get_str(const char *line, const char *key, char *out, size_t n)
+{
+    return get_str(line, key, out, n, false);
+}
+
+bool lj_get_str_trunc(const char *line, const char *key, char *out, size_t n)
+{
+    return get_str(line, key, out, n, true);
 }
 
 bool lj_get_int(const char *line, const char *key, long long *v)

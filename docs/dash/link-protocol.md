@@ -5,7 +5,9 @@ object per line ending in `\n` (a trailing `\r` is ignored). A line that does
 not parse is dropped, and commands are never retried automatically.
 
 One link per node: CM5 UART0 (GPIO14/15) to BMS, UART2 (GPIO4/5) to cooling L,
-UART4 (GPIO12/13) to cooling R. On a node it is UART1, TX GPIO12 and RX GPIO13.
+UART4 (GPIO12/13) to cooling R. On a node it is UART1: cooling nodes TX GPIO12 / RX GPIO13; BMS firmware TX GPIO2 /
+RX GPIO1 (Kconfig `LIER_CM5_LINK_TX_GPIO` / `LIER_CM5_LINK_RX_GPIO`), with RX -1
+(TX-only) when `BMS_VICTRON_SEPARATE_BUS=y`.
 
 Constants live in `lib/link/link_proto.h`; the line assembler is
 `lib/link/link_line.c`.

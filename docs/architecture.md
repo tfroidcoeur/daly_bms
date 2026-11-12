@@ -248,6 +248,8 @@ The main bus and the CM5 link are on the same pins on every node.
 | Fan (ULN2003 IN2) | - | GPIO9 |
 | Spare | GPIO1, 2, 8-11, 14, 21, 39-42, 47, and 38 or 48 | the rest |
 
+Note: the S3-RLCD board running the current BMS firmware uses GPIO2 / GPIO1 for the CM5 link; GPIO12 / GPIO13 is the target for the headless DevKitC.
+
 On the BMS node the controller is routed to one transceiver at a time; the
 other three D pins are driven high as GPIOs. **Check every pin against the
 board's pin diagram before wiring.**

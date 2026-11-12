@@ -65,8 +65,11 @@ Reboot and check `ls /dev/ttyAMA*`. The overlay names and the
 device numbers are from the Raspberry Pi 5 / CM5 overlay list and have not
 been checked on hardware; `dtoverlay -a | grep uart` lists what the image has.
 If a login console is on one of the ports, turn it off (`raspi-config`, serial
-console off). Cross the wires: CM5 TX to node RX (GPIO13) and CM5 RX to node TX
-(GPIO12), common ground, both 3.3 V.
+console off). Cross the wires: CM5 TX to node RX and CM5 RX to node TX, common
+ground, both 3.3 V. Node pins: BMS firmware TX GPIO2 / RX GPIO1 (Kconfig
+`LIER_CM5_LINK_TX_GPIO` / `LIER_CM5_LINK_RX_GPIO`); cooling nodes TX GPIO12 /
+RX GPIO13. With `BMS_VICTRON_SEPARATE_BUS=y` the BMS RX defaults to -1 (TX-only),
+because GPIO1 is then the Victron RX.
 
 ## Service
 
@@ -100,8 +103,10 @@ first (`sudo systemctl disable --now lightdm` or similar).
 With `CONFIG_LIER_CM5_LINK` (default y) the BMS firmware sends one `bms` line a
 second, plus `hello`, on UART1 (115200 8N1). Default pins, set in menuconfig
 under "Daly BMS monitor": TX = GPIO2 (P1 pin 9, `LIER_CM5_LINK_TX_GPIO`),
-RX = GPIO1 (P1 pin 7, `LIER_CM5_LINK_RX_GPIO`). The build stops with `#error`
-if either pin equals the CAN, button or (with a second bus) Victron pins.
+RX = GPIO1 (P1 pin 7, `LIER_CM5_LINK_RX_GPIO`). The build fails on a `_Static_assert`
+if either pin equals the CAN, button or (with a second bus) Victron pins. With
+`BMS_VICTRON_SEPARATE_BUS=y` the RX default is -1 (TX-only), as GPIO1 is then the
+Victron RX.
 Share a ground with the CM5. 3.3 V logic.
 
 ### Bench check (pending hardware, not yet done)

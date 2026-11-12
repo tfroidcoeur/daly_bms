@@ -121,6 +121,7 @@ void dash_ui_update(const dash_state_t *d, uint32_t now_ms)
             .bitrate = d->cool[i].cfg.can_bitrate,
             .src_label = d->link[k_link[i]].bad_version ? "LINK VERSION" : k_link_label[i],
             .now_ms = now_ms,
+            .outputs_unknown = !d->cool[i].outputs_known,
         };
         ui_cooler_update(g.cool[i], &m);
         ui_cooler_show_detail(g.cool[i], d->cool[i].detail);

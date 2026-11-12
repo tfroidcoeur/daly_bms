@@ -37,6 +37,7 @@ typedef struct {
     uint32_t st_rx_ms;
     alarm_state_t alarm;
     bool detail;
+    bool outputs_known;         /* st is fresh: its pump/fan state is current */
     bool have_st;               /* a cool line has been decoded */
     cooler_status_t disp;       /* st aged for display; see dash_cool_status */
 } dash_cool_t;

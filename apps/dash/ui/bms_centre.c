@@ -726,7 +726,10 @@ void bms_centre_update(bms_centre_t *c, const dash_state_t *d, uint32_t now_ms)
     bool online;
     int soc = 0;
     bool charging = false;
-    if (!d->have_bms) {
+    if (d->link[DASH_LINK_BMS].bad_version) {
+        online = false;
+        bms_battery_set_message(c->bat, "LINK VERSION");
+    } else if (!d->have_bms) {
         online = false;
         bms_battery_set_message(c->bat, "NO BMS DATA");
     } else if (pack < 0) {

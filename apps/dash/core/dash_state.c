@@ -102,7 +102,8 @@ void dash_on_line(dash_state_t *d, dash_link_id_t from, const char *line, uint32
             r->from = from;
             r->id = (uint32_t)id;
             r->rc = (int)rc;
-            if (!lj_get_str(line, "text", r->text, sizeof r->text)) r->text[0] = '\0';
+            /* a text too long for the buffer is cut and ends in "..." */
+            if (!lj_get_str_trunc(line, "text", r->text, sizeof r->text)) r->text[0] = '\0';
             r->seq++;
         }
     }
@@ -126,12 +127,14 @@ void dash_tick(dash_state_t *d, uint32_t now_ms)
         if (!c->have_st) {
             /* boot grace: no alarm until the first cool line or LINK_LOST_MS */
             waiting_status(&c->disp);
+            c->outputs_known = false;
             c->disp.in_grace = age_of(now_ms, d->boot_ms) < LINK_LOST_MS;
         } else {
             c->disp = c->st;
             c->disp.sample_age_ms = age_add(c->st.sample_age_ms, since);
             c->disp.valid_age_ms = age_add(c->st.valid_age_ms, since);
-            if (!up || since > c->cfg.stale_ms) c->disp.src = SRC_STALE;
+            c->outputs_known = up && since <= c->cfg.stale_ms;
+            if (!c->outputs_known) c->disp.src = SRC_STALE;
         }
         alarm_state_update(&c->alarm, &c->disp, now_ms);
     }
