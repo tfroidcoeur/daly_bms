@@ -68,7 +68,8 @@ typedef struct {
 
 typedef struct {
     lv_obj_t *icon;      /* container, rotated for the fan */
-    lv_obj_t *moving;    /* animated while ON: the fan's icon, the pumpjack's beam */
+    lv_obj_t *moving;    /* animated while ON: the fan's icon, the screw's flights */
+    lv_obj_t *on_only[2]; /* shown only while ON (the pump's water); NULL if unused */
     lv_obj_t *parts[12]; /* filled shapes recoloured with the state */
     int       n_parts;
     lv_obj_t *badge;

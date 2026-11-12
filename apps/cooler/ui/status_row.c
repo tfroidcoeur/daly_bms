@@ -1,6 +1,6 @@
 /*
  * Status row: pump and fan icons (bright when ON, dim when OFF; while ON the fan turns and
- * the pump, drawn as an Archimedes screw in a tube, carries its flights up the tube),
+ * the pump, drawn as an Archimedes screw in a tube, carries water up the tube),
  * an AUTO/MANUAL badge under each, the heatsink temperature and the CAN source label.
  * It sits in the bottom quarter of the round face, below the gauge's opening, with the
  * side label (L / R) if there is one. Objects are only touched when the value they show
@@ -19,6 +19,7 @@
 #define COL_PUMP_ON  UI_COL_COOL
 #define COL_FAN_ON   UI_COL_NORMAL
 #define COL_MANUAL   UI_COL_HOT
+#define COL_WATER    lv_color_hex(0xA8ECFF)
 
 static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
 {
@@ -43,6 +44,16 @@ static void shape(row_unit_t *u, lv_obj_t *parent, int32_t x, int32_t y, int32_t
     u->parts[u->n_parts++] = o;
 }
 
+/* Water: a translucent blob, not recoloured with the state (it is only shown while ON). */
+static void water(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    lv_obj_t *o = plain(parent, w, h);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_80, 0);
+    lv_obj_set_style_bg_color(o, COL_WATER, 0);
+}
+
 static lv_obj_t *small_label(lv_obj_t *parent, const lv_font_t *f, lv_color_t c,
                              const char *txt, int32_t x, int32_t y)
 {
@@ -59,6 +70,7 @@ static void make_unit(lv_obj_t *parent, row_unit_t *u, const char *name, int32_t
     u->icon = plain(parent, ICON_SZ, ICON_SZ);
     lv_obj_align(u->icon, LV_ALIGN_TOP_MID, dx, top);
     u->moving = u->icon;
+    u->on_only[0] = u->on_only[1] = NULL;
     u->n_parts = 0;
     u->state = -1;
     u->manual = -1;
@@ -114,7 +126,14 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     /* Pump: an Archimedes screw in a tilted tube. The tube (two walls and the shaft) is
      * one container turned 30 degrees; the slanted flights sit in a strip clipped to the
      * inside of the tube, and while ON the strip slides one pitch along it, over and over,
-     * so the screw seems to turn and carry water up. */
+     * so the screw seems to turn and carry water up. While ON, water fills the bottom of
+     * each pocket (riding along with the flights), lies in a pool at the intake and
+     * pours out of the top end. */
+    lv_obj_t *wet = plain(r->pump.icon, ICON_SZ, ICON_SZ);       /* intake pool, outflow */
+    water(wet, 0, 46, 24, 9);
+    water(wet, 49, 13, 6, 14);
+    water(wet, 50, 30, 5, 6);
+    water(wet, 50, 39, 4, 4);
     lv_obj_t *tube = plain(r->pump.icon, 48, 30);
     lv_obj_set_pos(tube, 4, 13);
     lv_obj_set_style_transform_pivot_x(tube, 24, 0);
@@ -124,6 +143,10 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     lv_obj_set_pos(inside, 4, 3);
     lv_obj_t *strip = plain(inside, 40 + SCREW_PITCH, 24);
     lv_obj_set_pos(strip, -SCREW_PITCH, 0);
+    lv_obj_t *pockets = plain(strip, 40 + SCREW_PITCH, 24);       /* under the flights */
+    for (int32_t x = 0; x <= 40 + SCREW_PITCH - 4; x += SCREW_PITCH) {
+        water(pockets, x + 1, 12, SCREW_PITCH, 14);
+    }
     for (int32_t x = 0; x <= 40 + SCREW_PITCH - 4; x += SCREW_PITCH) {
         shape(&r->pump, strip, x, -2, 4, 28, 2, -330, 2, 14);     /* flight */
     }
@@ -131,6 +154,10 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     shape(&r->pump, tube, 2, 27, 44, 3, 1, 0, 0, 0);            /* tube wall, bottom */
     shape(&r->pump, tube, 0, 14, 48, 3, 1, 0, 0, 0);            /* shaft */
     r->pump.moving = strip;
+    lv_obj_add_flag(wet, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(pockets, LV_OBJ_FLAG_HIDDEN);
+    r->pump.on_only[0] = wet;
+    r->pump.on_only[1] = pockets;
 
     /* Fan: four blades around a hub; the container rotates. */
     lv_obj_t *fi = r->fan.icon;
@@ -164,6 +191,15 @@ static void unit_update(row_unit_t *u, bool on, bool manual, lv_color_t on_col, 
             lv_obj_set_style_bg_color(u->parts[i], on ? on_col : COL_OFF, 0);
         }
         unit_animate(u->moving, on, is_fan);
+        for (int i = 0; i < 2; i++) {
+            if (u->on_only[i] != NULL) {
+                if (on) {
+                    lv_obj_remove_flag(u->on_only[i], LV_OBJ_FLAG_HIDDEN);
+                } else {
+                    lv_obj_add_flag(u->on_only[i], LV_OBJ_FLAG_HIDDEN);
+                }
+            }
+        }
     }
     if (u->manual != (manual ? 1 : 0)) {
         u->manual = manual ? 1 : 0;
