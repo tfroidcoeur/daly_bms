@@ -1,6 +1,6 @@
 /*
  * Status row: pump and fan icons (bright when ON, dim when OFF; while ON the fan turns and
- * the pump, drawn as an Archimedes screw in a tube, turns and now and then drops water
+ * the pump, drawn as an Archimedes screw in a tube, turns and now and then drips two drops of water
  * from the top end of the tube),
  * an AUTO/MANUAL badge under each, the heatsink temperature and the CAN source label.
  * It sits in the bottom quarter of the round face, below the gauge's opening, with the
@@ -27,6 +27,9 @@
 #define DROP_W       9
 #define DROP_H       12
 #define DROP_ROOM    8      /* extra width of the pump icon for the drop */
+#define DROP_MS      225    /* one drop, from swelling to gone */
+#define DROP_LAG     110    /* the second drop starts this much after the first */
+#define DROP_PERIOD_MS 2050
 
 static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
 {
@@ -67,7 +70,7 @@ static void make_unit(lv_obj_t *parent, row_unit_t *u, const char *name, int32_t
     u->icon = plain(parent, ICON_SZ, ICON_SZ);
     lv_obj_align(u->icon, LV_ALIGN_TOP_MID, dx, top);
     u->moving = u->icon;
-    u->drop = NULL;
+    u->drop[0] = u->drop[1] = NULL;
     u->n_parts = 0;
     u->state = -1;
     u->manual = -1;
@@ -121,7 +124,8 @@ static void drop_cb(void *obj, int32_t v)
     lv_obj_set_style_opa(o, v < 80 ? LV_OPA_COVER : (lv_opa_t)((100 - v) * 255 / 20), 0);
 }
 
-static void drop_animate(lv_obj_t *drop, bool on)
+/* The second drop follows the first by DROP_LAG ms, so both are in the air together. */
+static void drop_animate(lv_obj_t *drop, bool on, uint32_t lag)
 {
     lv_anim_delete(drop, drop_cb);
     if (on) {
@@ -130,8 +134,9 @@ static void drop_animate(lv_obj_t *drop, bool on)
         lv_anim_set_var(&a, drop);
         lv_anim_set_exec_cb(&a, drop_cb);
         lv_anim_set_values(&a, 0, 100);
-        lv_anim_set_duration(&a, 450);
-        lv_anim_set_repeat_delay(&a, 1600);
+        lv_anim_set_duration(&a, DROP_MS);
+        lv_anim_set_delay(&a, lag);
+        lv_anim_set_repeat_delay(&a, DROP_PERIOD_MS - DROP_MS);
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
     } else {
@@ -152,8 +157,8 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     /* Pump: an Archimedes screw in a tilted tube. The tube (two walls and the shaft) is
      * one container turned 30 degrees; the slanted flights sit in a strip clipped to the
      * inside of the tube, and while ON the strip slides one pitch along it, over and over,
-     * so the screw seems to turn and carry water up. A drop of water falls from the top
-     * end of the tube now and then (see drop_cb). */
+     * so the screw seems to turn and carry water up. Two drops of water fall, one just after
+     * the other, from the top end of the tube now and then (see drop_cb). */
     lv_obj_set_width(r->pump.icon, ICON_SZ + DROP_ROOM);   /* room for the drop, on the right */
     lv_obj_align(r->pump.icon, LV_ALIGN_TOP_MID, -dx + DROP_ROOM / 2, top);
     lv_obj_t *tube = plain(r->pump.icon, 48, 30);
@@ -172,13 +177,15 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     shape(&r->pump, tube, 2, 27, 44, 3, 1, 0, 0, 0);            /* tube wall, bottom */
     shape(&r->pump, tube, 0, 14, 48, 3, 1, 0, 0, 0);            /* shaft */
     r->pump.moving = strip;
-    lv_obj_t *drop = plain(r->pump.icon, DROP_W, DROP_H);
-    lv_obj_set_pos(drop, DROP_X, DROP_Y0);
-    lv_obj_set_style_radius(drop, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(drop, COL_WATER, 0);
-    lv_obj_set_style_bg_opa(drop, LV_OPA_COVER, 0);
-    lv_obj_set_style_opa(drop, LV_OPA_TRANSP, 0);
-    r->pump.drop = drop;
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *drop = plain(r->pump.icon, DROP_W, DROP_H);
+        lv_obj_set_pos(drop, DROP_X, DROP_Y0);
+        lv_obj_set_style_radius(drop, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(drop, COL_WATER, 0);
+        lv_obj_set_style_bg_opa(drop, LV_OPA_COVER, 0);
+        lv_obj_set_style_opa(drop, LV_OPA_TRANSP, 0);
+        r->pump.drop[i] = drop;
+    }
 
     /* Fan: four blades around a hub; the container rotates. */
     lv_obj_t *fi = r->fan.icon;
@@ -212,8 +219,10 @@ static void unit_update(row_unit_t *u, bool on, bool manual, lv_color_t on_col, 
             lv_obj_set_style_bg_color(u->parts[i], on ? on_col : COL_OFF, 0);
         }
         unit_animate(u->moving, on, is_fan);
-        if (u->drop != NULL) {
-            drop_animate(u->drop, on);
+        for (int i = 0; i < 2; i++) {
+            if (u->drop[i] != NULL) {
+                drop_animate(u->drop[i], on, i * DROP_LAG);
+            }
         }
     }
     if (u->manual != (manual ? 1 : 0)) {
