@@ -1,6 +1,7 @@
 /*
  * Status row: pump and fan icons (bright when ON, dim when OFF; while ON the fan turns and
- * the pump, drawn as an Archimedes screw in a tube, carries water up the tube),
+ * the pump, drawn as an Archimedes screw in a tube, turns and now and then drops water
+ * from the top end of the tube),
  * an AUTO/MANUAL badge under each, the heatsink temperature and the CAN source label.
  * It sits in the bottom quarter of the round face, below the gauge's opening, with the
  * side label (L / R) if there is one. Objects are only touched when the value they show
@@ -20,6 +21,11 @@
 #define COL_FAN_ON   UI_COL_NORMAL
 #define COL_MANUAL   UI_COL_HOT
 #define COL_WATER    lv_color_hex(0xA8ECFF)
+#define DROP_X       48     /* the drop, just past the top end of the tube */
+#define DROP_Y0      15
+#define DROP_FALL    26
+#define DROP_W       6
+#define DROP_H       8
 
 static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h)
 {
@@ -44,16 +50,6 @@ static void shape(row_unit_t *u, lv_obj_t *parent, int32_t x, int32_t y, int32_t
     u->parts[u->n_parts++] = o;
 }
 
-/* Water: a translucent blob, not recoloured with the state (it is only shown while ON). */
-static void water(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
-{
-    lv_obj_t *o = plain(parent, w, h);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_80, 0);
-    lv_obj_set_style_bg_color(o, COL_WATER, 0);
-}
-
 static lv_obj_t *small_label(lv_obj_t *parent, const lv_font_t *f, lv_color_t c,
                              const char *txt, int32_t x, int32_t y)
 {
@@ -70,7 +66,7 @@ static void make_unit(lv_obj_t *parent, row_unit_t *u, const char *name, int32_t
     u->icon = plain(parent, ICON_SZ, ICON_SZ);
     lv_obj_align(u->icon, LV_ALIGN_TOP_MID, dx, top);
     u->moving = u->icon;
-    u->on_only[0] = u->on_only[1] = NULL;
+    u->drop = NULL;
     u->n_parts = 0;
     u->state = -1;
     u->manual = -1;
@@ -113,6 +109,35 @@ static void unit_animate(lv_obj_t *obj, bool on, bool is_fan)
     }
 }
 
+/* The drop: progress 0..100 swells it out of the tube end, then it falls and fades. */
+static void drop_cb(void *obj, int32_t v)
+{
+    lv_obj_t *o = obj;
+    const int32_t grow = v < 25 ? v * 100 / 25 : 100;          /* percent of full size */
+    const int32_t fall = v < 25 ? 0 : (v - 25) * (v - 25) * DROP_FALL / (75 * 75);
+    lv_obj_set_size(o, DROP_W * grow / 100 + 1, DROP_H * grow / 100 + 1);
+    lv_obj_set_pos(o, DROP_X + (DROP_W - lv_obj_get_width(o)) / 2, DROP_Y0 + fall);
+    lv_obj_set_style_opa(o, v < 80 ? LV_OPA_COVER : (lv_opa_t)((100 - v) * 255 / 20), 0);
+}
+
+static void drop_animate(lv_obj_t *drop, bool on)
+{
+    lv_anim_delete(drop, drop_cb);
+    if (on) {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, drop);
+        lv_anim_set_exec_cb(&a, drop_cb);
+        lv_anim_set_values(&a, 0, 100);
+        lv_anim_set_duration(&a, 900);
+        lv_anim_set_repeat_delay(&a, 1600);
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_start(&a);
+    } else {
+        lv_obj_set_style_opa(drop, LV_OPA_TRANSP, 0);
+    }
+}
+
 void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label)
 {
     status_row_t *r = &ui->row;
@@ -126,14 +151,8 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     /* Pump: an Archimedes screw in a tilted tube. The tube (two walls and the shaft) is
      * one container turned 30 degrees; the slanted flights sit in a strip clipped to the
      * inside of the tube, and while ON the strip slides one pitch along it, over and over,
-     * so the screw seems to turn and carry water up. While ON, water fills the bottom of
-     * each pocket (riding along with the flights), lies in a pool at the intake and
-     * pours out of the top end. */
-    lv_obj_t *wet = plain(r->pump.icon, ICON_SZ, ICON_SZ);       /* intake pool, outflow */
-    water(wet, 0, 46, 24, 9);
-    water(wet, 49, 13, 6, 14);
-    water(wet, 50, 30, 5, 6);
-    water(wet, 50, 39, 4, 4);
+     * so the screw seems to turn and carry water up. A drop of water falls from the top
+     * end of the tube now and then (see drop_cb). */
     lv_obj_t *tube = plain(r->pump.icon, 48, 30);
     lv_obj_set_pos(tube, 4, 13);
     lv_obj_set_style_transform_pivot_x(tube, 24, 0);
@@ -143,10 +162,6 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     lv_obj_set_pos(inside, 4, 3);
     lv_obj_t *strip = plain(inside, 40 + SCREW_PITCH, 24);
     lv_obj_set_pos(strip, -SCREW_PITCH, 0);
-    lv_obj_t *pockets = plain(strip, 40 + SCREW_PITCH, 24);       /* under the flights */
-    for (int32_t x = 0; x <= 40 + SCREW_PITCH - 4; x += SCREW_PITCH) {
-        water(pockets, x + 1, 12, SCREW_PITCH, 14);
-    }
     for (int32_t x = 0; x <= 40 + SCREW_PITCH - 4; x += SCREW_PITCH) {
         shape(&r->pump, strip, x, -2, 4, 28, 2, -330, 2, 14);     /* flight */
     }
@@ -154,10 +169,13 @@ void status_row_create(cooler_ui_t *ui, lv_obj_t *parent, const char *side_label
     shape(&r->pump, tube, 2, 27, 44, 3, 1, 0, 0, 0);            /* tube wall, bottom */
     shape(&r->pump, tube, 0, 14, 48, 3, 1, 0, 0, 0);            /* shaft */
     r->pump.moving = strip;
-    lv_obj_add_flag(wet, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(pockets, LV_OBJ_FLAG_HIDDEN);
-    r->pump.on_only[0] = wet;
-    r->pump.on_only[1] = pockets;
+    lv_obj_t *drop = plain(r->pump.icon, DROP_W, DROP_H);
+    lv_obj_set_pos(drop, DROP_X, DROP_Y0);
+    lv_obj_set_style_radius(drop, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(drop, COL_WATER, 0);
+    lv_obj_set_style_bg_opa(drop, LV_OPA_COVER, 0);
+    lv_obj_set_style_opa(drop, LV_OPA_TRANSP, 0);
+    r->pump.drop = drop;
 
     /* Fan: four blades around a hub; the container rotates. */
     lv_obj_t *fi = r->fan.icon;
@@ -191,14 +209,8 @@ static void unit_update(row_unit_t *u, bool on, bool manual, lv_color_t on_col, 
             lv_obj_set_style_bg_color(u->parts[i], on ? on_col : COL_OFF, 0);
         }
         unit_animate(u->moving, on, is_fan);
-        for (int i = 0; i < 2; i++) {
-            if (u->on_only[i] != NULL) {
-                if (on) {
-                    lv_obj_remove_flag(u->on_only[i], LV_OBJ_FLAG_HIDDEN);
-                } else {
-                    lv_obj_add_flag(u->on_only[i], LV_OBJ_FLAG_HIDDEN);
-                }
-            }
+        if (u->drop != NULL) {
+            drop_animate(u->drop, on);
         }
     }
     if (u->manual != (manual ? 1 : 0)) {
