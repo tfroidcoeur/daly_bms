@@ -82,8 +82,8 @@ This is the part with no prior evidence. Match the symptom:
 | All black, or all noise | `CMD_COLMOD`/`CMD_DUTY` wrong for this panel revision | Compare `run_init_sequence()` against Waveshare's `display_bsp.cpp` again - it matched byte for byte, but the panel revision may not |
 | Recognisable image, upside down | Rotation guess was wrong | Flip `BOARD_ROTATE_CW` to `0` in `apps/bms/port/esp32/main/board.c:40` |
 | Recognisable image, mirrored | `MADCTL` (`0x36`, currently `0x48`) | Try `0x08` or `0xC8` |
-| Image shifted sideways by a few pixels | Column window offset | `WIN_COL_START` in `st7305.c` is `0x12`; each step is 12 pixels |
-| Scrambled into diagonal bands | Block packing | `st7305_byte_index()` / `st7305_bit_mask()` in `st7305.h` - but these match both Waveshare and Zephyr |
+| Image shifted sideways by a few pixels | Column window offset | `WIN_COL_START` in `lib/shared/idf/lier_panel/st7305.c` is `0x12`; each step is 12 pixels |
+| Scrambled into diagonal bands | Block packing | `st7305_byte_index()` / `st7305_bit_mask()` in `lier/st7305.h` - but these match both Waveshare and Zephyr |
 | Correct but very faint | Low power mode | `st7305_set_low_power(dev, false)` - the init already sends HPM |
 
 **Rotation is the expected failure.** The comment at `board.c:40` says as much:

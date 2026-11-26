@@ -153,7 +153,7 @@ Then, in two terminals:
 ```
 
 Simulator keys: `n` next page, `N` cell detail, `q` quit. It renders at 1 bpp
-like the panel; `SIM_REFLECTIVE_TINT` in `lib/host/sdl_display.c` previews the
+like the panel; `SIM_REFLECTIVE_TINT` in `lib/shared/src/host/sdl_display.c` previews the
 panel's grey-green background.
 
 ### Other host tools
@@ -325,12 +325,12 @@ found`, `refused: wrong password?`, ...). The full bench checklist is
 
 ### Display driver
 
-`apps/bms/port/esp32/main/st7305.c` drives the ST7305, which packs a 4-wide x 2-tall
+`lib/shared/idf/lier_panel/st7305.c` drives the ST7305, which packs a 4-wide x 2-tall
 pixel block per byte (15000 bytes for 300 x 400). The glass scans 300 x 400
 portrait, so `flush_cb` rotates the 400 x 300 UI (`BOARD_ROTATE_CW` in
 `apps/bms/port/esp32/main/board.c`). LVGL (9.5.0 on both sides)
 renders RGB565 and both ports reduce it to one bit with the same
-`ui_px_is_paper()`, so the simulator shows exactly what the glass will.
+`lier_px_is_paper()` (via `ui_px_is_paper()`), so the simulator shows exactly what the glass will.
 
 ### Threading
 
