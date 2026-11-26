@@ -27,7 +27,7 @@
 #include "sim_can.h"
 #include "lvgl.h"
 #include "poller.h"
-#include "sdl_display.h"
+#include "lier/sdl_display.h"
 #include "sim_script.h"
 #include "ui.h"
 

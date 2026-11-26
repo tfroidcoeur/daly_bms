@@ -1,7 +1,7 @@
 #include <string.h>
 
 #include "alarm_state.h"
-#include "check.h"
+#include "lier/check.h"
 #include "tests.h"
 
 typedef struct {

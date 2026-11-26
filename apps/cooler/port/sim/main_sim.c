@@ -25,11 +25,11 @@
 
 #include "alarm_state.h"
 #include "can_socketcan.h"
-#include "cmd.h"
+#include "lier/cmd.h"
 #include "cooler.h"
 #include "cooler_cmd.h"
 #include "lvgl.h"
-#include "sdl_display.h"
+#include "lier/sdl_display.h"
 #include "sevcon_tpdo.h"
 #include "sim_script.h"
 #include "ui_cooler.h"

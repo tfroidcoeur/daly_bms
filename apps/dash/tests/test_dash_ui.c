@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "check.h"
+#include "lier/check.h"
 #include "cooler_link.h"
 #include "link_proto.h"
 #include "bms_battery.h"

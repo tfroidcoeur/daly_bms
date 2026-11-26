@@ -3,7 +3,8 @@
 #include <string.h>
 
 #include "esp_log.h"
-#include "nvs_kv.h"
+#include "lier/wifi_cfg.h"
+#include "lier/nvs_kv.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "settings";
@@ -72,31 +73,13 @@ void settings_load(settings_t *s)
 
 bool settings_url_ok(const char *url)
 {
-    if (strncmp(url, "https://", 8) != 0 || strlen(url) > SETTINGS_URL_MAX) {
-        return false;
-    }
-    for (const char *p = url; *p; p++) {
-        if (*p <= ' ' || *p > '~' || *p == '"' || *p == '\\' || *p == '?' ||
-            *p == '#') {
-            return false;
-        }
-    }
-    return true;
+    return lier_url_ok(url, SETTINGS_URL_MAX);
 }
 
 bool settings_set_wifi(settings_t *s, const char *ssid, const char *pass)
 {
-    const size_t sl = strlen(ssid), pl = strlen(pass);
-    if (sl == 0 || sl > SETTINGS_SSID_MAX || pl > SETTINGS_PASS_MAX ||
-        (pl > 0 && pl < 8)) {
+    if (!lier_wifi_creds_ok(ssid, pass)) {
         return false;
-    }
-    /* 64 characters is a raw WPA2 key, which must be hex. */
-    for (size_t i = 0; pl == SETTINGS_PASS_MAX && i < pl; i++) {
-        const char c = pass[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
-            return false;
-        }
     }
     if (!store("ssid", ssid, NULL) || !store("pass", pass, NULL)) {
         return false;

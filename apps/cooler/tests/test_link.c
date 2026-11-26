@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "check.h"
+#include "lier/check.h"
 #include "cooler_cmd.h"
 #include "cooler_link.h"
 #include "link_json.h"

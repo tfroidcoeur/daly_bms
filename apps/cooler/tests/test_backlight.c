@@ -2,7 +2,7 @@
 #include <stdio.h>
 
 #include "backlight_policy.h"
-#include "check.h"
+#include "lier/check.h"
 
 int g_fail, g_checks;
 

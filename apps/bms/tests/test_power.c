@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #include "bms_model.h"
-#include "check.h"
+#include "lier/check.h"
 #include "power.h"
 
 int g_fail, g_checks;

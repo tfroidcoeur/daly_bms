@@ -16,11 +16,11 @@ idf_component_register(
         "${CORE_DIR}/cooler_cmd.c"
         "${CORE_DIR}/cooler_cfg_text.c"
         "${CORE_DIR}/backlight_policy.c"
-        "${LIB_DIR}/console/cmd.c"
+        "${LIER_LIB_DIR}/src/cmd.c"
     INCLUDE_DIRS
         "${CORE_DIR}"
         "${LIB_DIR}/can"
-        "${LIB_DIR}/console"
+        "${LIER_LIB_DIR}/include"
 )
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC

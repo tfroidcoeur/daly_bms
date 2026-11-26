@@ -1,0 +1,3 @@
+[submodule "lib/shared"]
+	path = lib/shared
+	url = home.froidcoeur.net:/datadisk/public/git_repos/lib_esp32/

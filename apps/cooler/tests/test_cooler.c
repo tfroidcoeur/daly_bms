@@ -1,7 +1,7 @@
 /* Host unit tests for apps/cooler/core. Each module's tests live in test_<module>.c. */
 #include <stdio.h>
 
-#include "check.h"
+#include "lier/check.h"
 #include "tests.h"
 
 int g_fail, g_checks;

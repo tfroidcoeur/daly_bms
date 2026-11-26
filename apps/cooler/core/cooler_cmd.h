@@ -2,7 +2,7 @@
  * Console commands: cfg show | cfg set <key> <value> | cfg reset |
  * out pump|fan on|off|auto | status. Platform-free; output goes through a sink.
  *
- * lib/console's cmd_fn_t carries no context, so the commands reach their state
+ * lier/cmd.h's cmd_fn_t carries no context, so the commands reach their state
  * through one file-static pointer set by cooler_cmd_bind().
  */
 #ifndef COOLER_CMD_H
@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "cmd.h"
+#include "lier/cmd.h"
 #include "cooler.h"
 
 typedef struct {

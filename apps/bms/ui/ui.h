@@ -20,6 +20,7 @@
 #include "fonts/fonts.h"
 
 #include "bms_model.h"
+#include "lier/px.h"
 
 /*
  * Screen geometry: 400 x 300 landscape.
@@ -78,10 +79,7 @@
  */
 static inline bool ui_px_is_paper(uint16_t rgb565)
 {
-    const uint32_t r = (uint32_t)((rgb565 >> 11) & 0x1F) << 3;
-    const uint32_t g = (uint32_t)((rgb565 >> 5) & 0x3F) << 2;
-    const uint32_t b = (uint32_t)(rgb565 & 0x1F) << 3;
-    return ((r * 77u + g * 151u + b * 28u) >> 8) >= 128u;
+    return lier_px_is_paper(rgb565);
 }
 
 typedef enum {

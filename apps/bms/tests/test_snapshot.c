@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "check.h"
+#include "lier/check.h"
 #include "bms_model.h"
 #include "snapshot_json.h"
 #include "warnings.h"

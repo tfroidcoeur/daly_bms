@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "check.h"
+#include "lier/check.h"
 #include "bms_decode.h"
 #include "bms_link.h"
 #include "link_line.h"

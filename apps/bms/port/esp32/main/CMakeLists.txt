@@ -1,5 +1,10 @@
 set(APP_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../..)
 set(LIB_ROOT ${APP_ROOT}/../../lib)
+if(DEFINED ENV{LIER_LIB_DIR})
+    set(LIER_LIB_DIR "$ENV{LIER_LIB_DIR}")
+else()
+    set(LIER_LIB_DIR ${APP_ROOT}/../../lib/shared)
+endif()
 
 set(LINK_SRCS)
 set(LINK_INCS)
@@ -11,21 +16,20 @@ if(CONFIG_LIER_CM5_LINK)
         "${LIB_ROOT}/link/link_line.c"
         "${LIB_ROOT}/link/link_node.c"
         "${LIB_ROOT}/link/link_tx.c"
-        "${LIB_ROOT}/console/cmd.c")
-    set(LINK_INCS "${LIB_ROOT}/link" "${LIB_ROOT}/console")
+        "${LIER_LIB_DIR}/src/cmd.c")
+    set(LINK_INCS "${LIB_ROOT}/link")
 endif()
 
 idf_component_register(
     SRCS
         "main.c"
         "board.c"
-        "st7305.c"
         "bms_can.c"
         "run_remote.c"
         "net.c"
         "settings.c"
         "console.c"
-        "${LIB_ROOT}/input/button.c"
+        "${LIER_LIB_DIR}/src/button.c"
         "${APP_ROOT}/core/daly_proto.c"
         "${APP_ROOT}/core/bms_model.c"
         "${APP_ROOT}/core/poller.c"
@@ -51,7 +55,7 @@ idf_component_register(
         "${APP_ROOT}/ui/page_cells.c"
     INCLUDE_DIRS
         "."
-        "${LIB_ROOT}/input"
+        "${LIER_LIB_DIR}/include"
         "${APP_ROOT}/core"
         "${APP_ROOT}/ui"
         "${APP_ROOT}/ui/fonts"
@@ -59,7 +63,7 @@ idf_component_register(
     REQUIRES
         driver esp_driver_gpio esp_driver_spi esp_driver_twai esp_lcd esp_timer
         esp_wifi esp_netif esp_event nvs_flash
-        esp_http_client mbedtls console lier_esp
+        esp_http_client mbedtls console lier_console lier_esp lier_nvs lier_panel lier_wifi
 )
 
 # Which way Daly's current points - see DALY_CURRENT_SIGN in core/daly_proto.h.

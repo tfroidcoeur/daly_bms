@@ -232,11 +232,11 @@ static bool ensure_display(void)
         return true;
     }
     board_release_holds();
-    if (board_display_init() == NULL) {
+    if (lier_display_init(&board_display_cfg) == NULL) {
         return false;
     }
     ui_init();
-    if (!board_lvgl_start()) {
+    if (!lier_lvgl_start()) {
         return false;
     }
     g_display_ready = true;
@@ -246,12 +246,12 @@ static bool ensure_display(void)
 /* Put "Zzz" on the glass and wait until it is really there. */
 static void show_standby(void)
 {
-    if (!g_display_ready || !board_lvgl_lock(1000)) {
+    if (!g_display_ready || !lier_lvgl_lock(1000)) {
         return;
     }
     ui_standby(true);
     lv_refr_now(NULL);
-    board_lvgl_unlock();
+    lier_lvgl_unlock();
 }
 
 /* ---- the bus ------------------------------------------------------------- */
@@ -503,7 +503,7 @@ void run_remote(void)
 
         /* ---- the screen ---- */
         if (out.screen_live && ensure_display()) {
-            if (board_lvgl_lock(20)) {
+            if (lier_lvgl_lock(20)) {
                 if (ui_in_standby()) {
                     ui_standby(false);
                     ui_update(&bus.model);
@@ -525,7 +525,7 @@ void run_remote(void)
                     }
                     ui_update(&bus.model);
                 }
-                board_lvgl_unlock();
+                lier_lvgl_unlock();
             }
         } else if (!out.screen_live && g_display_ready && !ui_in_standby()) {
             show_standby();

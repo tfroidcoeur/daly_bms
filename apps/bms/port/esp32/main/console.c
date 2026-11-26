@@ -5,21 +5,17 @@
 #include <string.h>
 
 #include "esp_console.h"
-#include "esp_log.h"
-#include "esp_timer.h"
-#include "linenoise/linenoise.h"
+#include "lier/console.h"
 
-static const char *TAG = "console";
+#define CLOSED_MSG "console closed - reset, then press the button within 10 s to reopen it"
 
 static settings_t *g_s;
-static int64_t g_opened_us;
 static volatile bool g_checkin;
 static bool g_network;
 
 bool console_is_open(void)
 {
-    return g_s != NULL &&
-           esp_timer_get_time() - g_opened_us < (int64_t)CONSOLE_WINDOW_S * 1000000;
+    return lier_console_is_open();
 }
 
 void console_set_network(bool running)
@@ -37,26 +33,10 @@ bool console_take_checkin_request(void)
 static bool closed(void)
 {
     if (!console_is_open()) {
-        printf("console closed - reset, then press the button within 10 s to reopen it\n");
+        printf(CLOSED_MSG "\n");
         return true;
     }
     return false;
-}
-
-static int cmd_wifi(int argc, char **argv)
-{
-    /* The line with the password is already in linenoise's history (RAM
-     * only); drop it whatever happens next. */
-    linenoiseHistoryFree();
-    if (closed()) return 1;
-    if (argc < 2 || argc > 3) {
-        printf("usage: wifi <ssid> [password]\n");
-        return 1;
-    }
-    const bool ok = settings_set_wifi(g_s, argv[1], argc == 3 ? argv[2] : "");
-    printf(ok ? "wifi saved - reset the board to use it\n"
-              : "rejected (ssid 1-32 chars, password empty or 8-63, or 64 hex)\n");
-    return ok ? 0 : 1;
 }
 
 static int cmd_server(int argc, char **argv)
@@ -72,7 +52,7 @@ static int cmd_server(int argc, char **argv)
 
 static int cmd_token(int argc, char **argv)
 {
-    linenoiseHistoryFree();
+    lier_console_scrub_history();
     if (closed()) return 1;
     if (argc != 2 || !settings_set_token(g_s, argv[1])) {
         printf("usage: token <64 lowercase hex characters, from WP admin>\n");
@@ -139,25 +119,14 @@ static int cmd_checkin(int argc, char **argv)
     return 0;
 }
 
-void console_start(settings_t *s)
+static bool store_wifi(const char *ssid, const char *pass)
 {
-    g_s = s;
-    g_opened_us = esp_timer_get_time();
+    return settings_set_wifi(g_s, ssid, pass);
+}
 
-    esp_console_repl_t *repl = NULL;
-    esp_console_repl_config_t rc = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
-    rc.prompt = "bms> ";
-    rc.max_history_len = 1;   /* linenoise refuses 0; secrets are dropped from it */
-    esp_console_dev_usb_serial_jtag_config_t dev =
-        ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
-    if (esp_console_new_repl_usb_serial_jtag(&dev, &rc, &repl) != ESP_OK) {
-        ESP_LOGE(TAG, "console did not start");
-        g_s = NULL;
-        return;
-    }
-
+static void register_cmds(void)
+{
     const esp_console_cmd_t cmds[] = {
-        { .command = "wifi", .help = "wifi <ssid> [password]", .func = cmd_wifi },
         { .command = "server", .help = "server <https URL of the API>", .func = cmd_server },
         { .command = "token", .help = "token <device token from WP admin>", .func = cmd_token },
         { .command = "min_checkin", .help = "min_checkin <s>: refuse shorter intervals",
@@ -171,6 +140,19 @@ void console_start(settings_t *s)
     for (size_t i = 0; i < sizeof cmds / sizeof cmds[0]; i++) {
         esp_console_cmd_register(&cmds[i]);
     }
-    esp_console_start_repl(repl);
-    ESP_LOGW(TAG, "console open for %d s - type help", CONSOLE_WINDOW_S);
+}
+
+void console_start(settings_t *s)
+{
+    g_s = s;
+    const lier_console_cfg_t cfg = {
+        .prompt        = "bms> ",
+        .window_s      = CONSOLE_WINDOW_S,
+        .closed_msg    = CLOSED_MSG,
+        .store_wifi    = store_wifi,
+        .register_cmds = register_cmds,
+    };
+    if (!lier_console_start(&cfg)) {
+        g_s = NULL;
+    }
 }

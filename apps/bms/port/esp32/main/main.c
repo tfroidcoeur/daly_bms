@@ -366,7 +366,7 @@ void app_main(void)
     raw_logger();
     return;
 #else
-    lv_display_t *disp = board_display_init();
+    lv_display_t *disp = lier_display_init(&board_display_cfg);
     if (disp == NULL) {
         ESP_LOGE(TAG, "display init failed");
         return;
@@ -375,11 +375,11 @@ void app_main(void)
     /*
      * Build the UI before the LVGL task exists, so no lock is needed yet, then
      * hand LVGL over to its own task. From here on every ui_*() call must be
-     * inside board_lvgl_lock() / board_lvgl_unlock().
+     * inside lier_lvgl_lock() / lier_lvgl_unlock().
      */
     ui_init();
 
-    if (!board_lvgl_start()) {
+    if (!lier_lvgl_start()) {
         ESP_LOGE(TAG, "LVGL task did not start");
         return;
     }
@@ -453,18 +453,18 @@ void app_main(void)
             input_long    = long_press;
         }
 
-        if (input_pending && board_lvgl_lock(20)) {
+        if (input_pending && lier_lvgl_lock(20)) {
             ui_input(input_long ? UI_KEY_LONG : UI_KEY_SHORT);
             ui_update(&model);
-            board_lvgl_unlock();
+            lier_lvgl_unlock();
             input_pending = false;
         }
 
         /* last_ui only advances once the update actually happened. */
-        if (now - last_ui >= UI_UPDATE_MS && board_lvgl_lock(20)) {
+        if (now - last_ui >= UI_UPDATE_MS && lier_lvgl_lock(20)) {
             last_ui = now;
             ui_update(&model);
-            board_lvgl_unlock();
+            lier_lvgl_unlock();
         }
 
         /*

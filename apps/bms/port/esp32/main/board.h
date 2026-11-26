@@ -11,29 +11,9 @@
 
 #include "driver/gpio.h"
 #include "sdkconfig.h"
-#include "driver/spi_master.h"
 
-#include "lvgl.h"
-
-/* --- reflective LCD, ST7305 over SPI2 ------------------------------------- */
-#define BOARD_LCD_SPI_HOST SPI2_HOST
-#define BOARD_LCD_CLK GPIO_NUM_11
-#define BOARD_LCD_MOSI GPIO_NUM_12
-#define BOARD_LCD_CS GPIO_NUM_40
-#define BOARD_LCD_DC GPIO_NUM_5
-#define BOARD_LCD_RST GPIO_NUM_41
-#define BOARD_LCD_PCLK_HZ (10 * 1000 * 1000) /* Zephyr uses 10 MHz */
-
-/* --- buttons -------------------------------------------------------------- */
-#define BOARD_KEY_GPIO GPIO_NUM_18 /* active low, pull-up */
-#define BOARD_BOOT_GPIO GPIO_NUM_0
-
-/* --- I2C: PCF85063 RTC (0x51) and SHTC3 (0x70) ---------------------------- */
-#define BOARD_I2C_SDA GPIO_NUM_13
-#define BOARD_I2C_SCL GPIO_NUM_14
-
-/* --- battery sense: 100k/200k divider on ADC1 channel 3 ------------------- */
-#define BOARD_VBAT_GPIO GPIO_NUM_4
+#include "lier/board_rlcd42.h"
+#include "lier/display.h"
 
 /*
  * --- CAN and the external button --------------------------------------------
@@ -76,26 +56,12 @@
 #define BOARD_VICTRON_RX ((gpio_num_t)CONFIG_BMS_VICTRON_RX_GPIO)
 #endif
 
-/* Initialise SPI, the ST7305 panel, and LVGL. Returns the LVGL display. */
-lv_display_t *board_display_init(void);
-
 /*
- * Start the LVGL task.
- *
- * LVGL is not thread-safe, so after this call every lv_*() and ui_*() call -
- * from any task, including this one - must be wrapped in board_lvgl_lock() /
- * board_lvgl_unlock(). Call it once, after board_display_init().
+ * The panel and LVGL setup for this board. Pass it to lier_display_init(), then
+ * call lier_lvgl_start(). LVGL is not thread-safe: wrap every lv_*() and ui_*()
+ * call in lier_lvgl_lock() / lier_lvgl_unlock().
  */
-bool board_lvgl_start(void);
-
-/*
- * Take the LVGL lock. `timeout_ms` < 0 waits indefinitely. Returns false if the
- * lock could not be taken, in which case you must NOT touch LVGL.
- *
- * The mutex is recursive, so nesting locks in a call chain is safe.
- */
-bool board_lvgl_lock(int timeout_ms);
-void board_lvgl_unlock(void);
+extern const lier_display_cfg_t board_display_cfg;
 
 /* Configure the external button and, when it is not the Rs line, the KEY.
  * Poll them with board_key_poll(). */

@@ -15,6 +15,16 @@ endif()
 
 add_compile_options(-Wall -Wextra)
 
+# lier: shared C library, its own repo. Override the location with -DLIER_LIB_DIR=...
+# or the environment variable of the same name.
+if(DEFINED ENV{LIER_LIB_DIR})
+    set(_lier_default "$ENV{LIER_LIB_DIR}")
+else()
+    set(_lier_default "${CMAKE_CURRENT_SOURCE_DIR}/lib/shared")
+endif()
+set(LIER_LIB_DIR "${_lier_default}" CACHE PATH "Path to the lier shared C library")
+include_directories(${LIER_LIB_DIR}/include)
+
 # Which way Daly's current points - see DALY_CURRENT_SIGN in apps/bms/core/daly_proto.h.
 # Settled at bring-up: under load the current must read negative.
 option(BMS_INVERT_CURRENT "Daly reports discharge above the 30000 bias" OFF)
@@ -30,17 +40,16 @@ endif()
 # lier_common: platform-free C99 shared by every app (CAN link interface,
 # button state machine, command parser).
 add_library(lier_common STATIC
-    lib/input/button.c
-    lib/console/cmd.c
     lib/link/link_line.c
     lib/link/link_json.c
     lib/link/link_node.c
     lib/link/link_tx.c
 )
-target_include_directories(lier_common PUBLIC lib/can lib/input lib/console lib/link)
+target_include_directories(lier_common PUBLIC lib/can lib/link)
+target_link_libraries(lier_common PUBLIC lier_core)
 
 # lier_host: host-only support for the simulators (SocketCAN, scripted input,
-# and - when SDL2 is found, see below - the SDL display).
+# and - when SDL2 is found, see below - the SDL display from lier_sdl).
 add_library(lier_host STATIC
     lib/host/can_socketcan.c
     lib/host/sim_script.c
@@ -88,29 +97,24 @@ add_test(NAME core_other_sign COMMAND test_core_other_sign)
 # the website plugin), check-in policy, and the power state machine.
 add_executable(test_snapshot apps/bms/tests/test_snapshot.c)
 target_link_libraries(test_snapshot PRIVATE bms_core)
-target_include_directories(test_snapshot PRIVATE lib/test)
 target_compile_definitions(test_snapshot PRIVATE
     FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/bms/remote/fixtures")
 add_test(NAME snapshot COMMAND test_snapshot)
 
 add_executable(test_remote apps/bms/tests/test_remote.c)
 target_link_libraries(test_remote PRIVATE bms_core)
-target_include_directories(test_remote PRIVATE lib/test)
 add_test(NAME remote COMMAND test_remote)
 
 add_executable(test_power apps/bms/tests/test_power.c)
 target_link_libraries(test_power PRIVATE bms_core)
-target_include_directories(test_power PRIVATE lib/test)
 add_test(NAME power COMMAND test_power)
 
-add_executable(test_lib lib/tests/test_lib.c)
-target_link_libraries(test_lib PRIVATE lier_common lier_host)
-target_include_directories(test_lib PRIVATE lib/test)
-add_test(NAME lib COMMAND test_lib)
+add_executable(test_sim_script lib/tests/test_sim_script.c)
+target_link_libraries(test_sim_script PRIVATE lier_common lier_host)
+add_test(NAME sim_script COMMAND test_sim_script)
 
 add_executable(test_link lib/tests/test_link.c)
 target_link_libraries(test_link PRIVATE lier_common lier_host)
-target_include_directories(test_link PRIVATE lib/test)
 add_test(NAME link COMMAND test_link)
 
 # ---------------------------------------------------------------- cooler core (portable)
@@ -125,7 +129,7 @@ add_library(cooler_core STATIC
     apps/cooler/core/backlight_policy.c
     apps/cooler/core/cooler_link.c
 )
-target_include_directories(cooler_core PUBLIC apps/cooler/core lib/can lib/console)
+target_include_directories(cooler_core PUBLIC apps/cooler/core lib/can)
 target_link_libraries(cooler_core PUBLIC lier_common)
 
 add_executable(test_cooler
@@ -139,17 +143,14 @@ add_executable(test_cooler
     apps/cooler/tests/test_link.c
 )
 target_link_libraries(test_cooler PRIVATE cooler_core)
-target_include_directories(test_cooler PRIVATE lib/test)
 add_test(NAME cooler COMMAND test_cooler)
 
 add_executable(test_cooler_cfg_text apps/cooler/tests/test_cfg_text.c)
 target_link_libraries(test_cooler_cfg_text PRIVATE cooler_core)
-target_include_directories(test_cooler_cfg_text PRIVATE lib/test)
 add_test(NAME cooler_cfg_text COMMAND test_cooler_cfg_text)
 
 add_executable(test_cooler_backlight apps/cooler/tests/test_backlight.c)
 target_link_libraries(test_cooler_backlight PRIVATE cooler_core)
-target_include_directories(test_cooler_backlight PRIVATE lib/test)
 add_test(NAME cooler_backlight COMMAND test_cooler_backlight)
 
 # The same parser with invalid built-in defaults: a stored fix must still apply.
@@ -159,7 +160,7 @@ add_executable(test_cooler_cfg_text_baddefaults
     apps/cooler/core/cooler_cfg_text.c
 )
 target_compile_definitions(test_cooler_cfg_text_baddefaults PRIVATE COOLER_DEFAULT_PUMP_ON=100)
-target_include_directories(test_cooler_cfg_text_baddefaults PRIVATE apps/cooler/core lib/test)
+target_include_directories(test_cooler_cfg_text_baddefaults PRIVATE apps/cooler/core)
 add_test(NAME cooler_cfg_text_baddefaults COMMAND test_cooler_cfg_text_baddefaults)
 
 # The same sources with deliberately invalid built-in defaults, for `cfg reset`.
@@ -172,7 +173,7 @@ add_executable(test_cooler_baddefaults
 )
 target_compile_definitions(test_cooler_baddefaults PRIVATE COOLER_DEFAULT_PUMP_ON=100)
 target_include_directories(test_cooler_baddefaults PRIVATE
-    apps/cooler/core lib/can lib/console lib/test)
+    apps/cooler/core lib/can)
 target_link_libraries(test_cooler_baddefaults PRIVATE lier_common)
 add_test(NAME cooler_baddefaults COMMAND test_cooler_baddefaults)
 
@@ -204,14 +205,12 @@ target_include_directories(dash_core PUBLIC ${cjson_SOURCE_DIR})
 
 add_executable(test_dash_bms_decode apps/dash/tests/test_bms_decode.c)
 target_link_libraries(test_dash_bms_decode PRIVATE dash_core)
-target_include_directories(test_dash_bms_decode PRIVATE lib/test)
 target_compile_definitions(test_dash_bms_decode PRIVATE
     FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs/bms/remote/fixtures")
 add_test(NAME dash_bms_decode COMMAND test_dash_bms_decode)
 
 add_executable(test_dash apps/dash/tests/test_dash.c)
 target_link_libraries(test_dash PRIVATE dash_core)
-target_include_directories(test_dash PRIVATE lib/test)
 add_test(NAME dash COMMAND test_dash)
 
 # ---------------------------------------------------------------- headless monitor
@@ -301,6 +300,9 @@ if(SDL2_FOUND OR DASH_LINUX)
     target_compile_definitions(dash_loop PRIVATE _GNU_SOURCE)
 endif()
 
+# Shared lib: lier_core, lier_sdl (when LVGL and SDL2 exist). Needs the LVGL block above.
+add_subdirectory(${LIER_LIB_DIR} ${CMAKE_BINARY_DIR}/lier)
+
 if(SDL2_FOUND)
     add_executable(sim
         apps/bms/port/sim/main_sim.c
@@ -320,17 +322,9 @@ if(SDL2_FOUND)
         apps/bms/ui/page_cells.c
     )
     target_include_directories(sim PRIVATE apps/bms/port/sim apps/bms/ui apps/bms/ui/fonts)
-    # The SDL display lives in lier_host but needs LVGL and SDL.
-    target_sources(lier_host PRIVATE lib/host/sdl_display.c)
-    target_compile_definitions(lier_host PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
-    target_link_libraries(lier_host PUBLIC lvgl)
-    if(TARGET PkgConfig::SDL2)
-        target_link_libraries(lier_host PUBLIC PkgConfig::SDL2)
-    else()
-        target_include_directories(lier_host PUBLIC ${SDL2_INCLUDE_DIRS})
-        target_link_libraries(lier_host PUBLIC ${SDL2_LIBRARIES})
+    if(TARGET lier_sdl)
+        target_link_libraries(lier_host PUBLIC lier_sdl)
     endif()
-    target_link_libraries(lier_host PUBLIC m)
 
     target_link_libraries(sim PRIVATE bms_core lier_host lvgl)
     target_compile_definitions(sim PRIVATE _GNU_SOURCE LV_LVGL_H_INCLUDE_SIMPLE)
@@ -355,13 +349,12 @@ if(SDL2_FOUND)
 
     # Cooler UI instances on a dummy display (no SDL, no output).
     add_executable(test_cooler_ui apps/cooler/tests/test_ui_two.c ${COOLER_UI_SOURCES})
-    target_include_directories(test_cooler_ui PRIVATE apps/cooler/ui lib/test)
+    target_include_directories(test_cooler_ui PRIVATE apps/cooler/ui)
     target_link_libraries(test_cooler_ui PRIVATE cooler_core lvgl m)
     target_compile_definitions(test_cooler_ui PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
     add_test(NAME cooler_ui COMMAND test_cooler_ui)
 
     add_executable(test_dash_ui apps/dash/tests/test_dash_ui.c)
-    target_include_directories(test_dash_ui PRIVATE lib/test)
     target_link_libraries(test_dash_ui PRIVATE dash_ui)
     add_test(NAME dash_ui COMMAND test_dash_ui)
 

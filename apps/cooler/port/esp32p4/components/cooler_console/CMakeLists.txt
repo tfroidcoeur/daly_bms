@@ -9,5 +9,5 @@ idf_component_register(
     REQUIRES
         cooler_core freertos
     PRIV_REQUIRES
-        lier_esp console nvs_flash log
+        lier_esp lier_nvs console nvs_flash log
 )
