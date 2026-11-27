@@ -25,11 +25,11 @@
 
 #include "alarm_state.h"
 #include "can_socketcan.h"
-#include "lier/cmd.h"
+#include "esp32kit/cmd.h"
 #include "cooler.h"
 #include "cooler_cmd.h"
 #include "lvgl.h"
-#include "lier/sdl_display.h"
+#include "esp32kit/sdl_display.h"
 #include "sevcon_tpdo.h"
 #include "sim_script.h"
 #include "ui_cooler.h"

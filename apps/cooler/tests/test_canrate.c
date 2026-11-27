@@ -1,5 +1,5 @@
 #include "canrate_probe.h"
-#include "lier/check.h"
+#include "esp32kit/check.h"
 #include "tests.h"
 
 /* Advance to the candidate `want` with a silent bus, returning the current time. */

@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "lier/check.h"
+#include "esp32kit/check.h"
 #include "ui_cooler.h"
 #include "ui_parts.h"   /* the overlay root, for the alarm case */
 

@@ -1,9 +1,9 @@
 set(APP_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../..)
 set(LIB_ROOT ${APP_ROOT}/../../lib)
-if(DEFINED ENV{LIER_LIB_DIR})
-    set(LIER_LIB_DIR "$ENV{LIER_LIB_DIR}")
+if(DEFINED ENV{ESP32KIT_LIB_DIR})
+    set(ESP32KIT_LIB_DIR "$ENV{ESP32KIT_LIB_DIR}")
 else()
-    set(LIER_LIB_DIR ${APP_ROOT}/../../lib/shared)
+    set(ESP32KIT_LIB_DIR ${APP_ROOT}/../../lib/shared)
 endif()
 
 set(LINK_SRCS)
@@ -16,7 +16,7 @@ if(CONFIG_LIER_CM5_LINK)
         "${LIB_ROOT}/link/link_line.c"
         "${LIB_ROOT}/link/link_node.c"
         "${LIB_ROOT}/link/link_tx.c"
-        "${LIER_LIB_DIR}/src/cmd.c")
+        "${ESP32KIT_LIB_DIR}/src/cmd.c")
     set(LINK_INCS "${LIB_ROOT}/link")
 endif()
 
@@ -29,7 +29,7 @@ idf_component_register(
         "net.c"
         "settings.c"
         "console.c"
-        "${LIER_LIB_DIR}/src/button.c"
+        "${ESP32KIT_LIB_DIR}/src/button.c"
         "${APP_ROOT}/core/daly_proto.c"
         "${APP_ROOT}/core/bms_model.c"
         "${APP_ROOT}/core/poller.c"
@@ -55,7 +55,7 @@ idf_component_register(
         "${APP_ROOT}/ui/page_cells.c"
     INCLUDE_DIRS
         "."
-        "${LIER_LIB_DIR}/include"
+        "${ESP32KIT_LIB_DIR}/include"
         "${APP_ROOT}/core"
         "${APP_ROOT}/ui"
         "${APP_ROOT}/ui/fonts"
@@ -63,7 +63,7 @@ idf_component_register(
     REQUIRES
         driver esp_driver_gpio esp_driver_spi esp_driver_twai esp_lcd esp_timer
         esp_wifi esp_netif esp_event nvs_flash
-        esp_http_client mbedtls console lier_console lier_esp lier_nvs lier_panel lier_wifi
+        esp_http_client mbedtls console esp32kit_console lier_esp esp32kit_nvs esp32kit_panel esp32kit_wifi
 )
 
 # Which way Daly's current points - see DALY_CURRENT_SIGN in core/daly_proto.h.

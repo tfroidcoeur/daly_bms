@@ -15,15 +15,15 @@ endif()
 
 add_compile_options(-Wall -Wextra)
 
-# lier: shared C library, its own repo. Override the location with -DLIER_LIB_DIR=...
+# esp32kit: shared C library, its own repo. Override the location with -DESP32KIT_LIB_DIR=...
 # or the environment variable of the same name.
-if(DEFINED ENV{LIER_LIB_DIR})
-    set(_lier_default "$ENV{LIER_LIB_DIR}")
+if(DEFINED ENV{ESP32KIT_LIB_DIR})
+    set(_esp32kit_default "$ENV{ESP32KIT_LIB_DIR}")
 else()
-    set(_lier_default "${CMAKE_CURRENT_SOURCE_DIR}/lib/shared")
+    set(_esp32kit_default "${CMAKE_CURRENT_SOURCE_DIR}/lib/shared")
 endif()
-set(LIER_LIB_DIR "${_lier_default}" CACHE PATH "Path to the lier shared C library")
-include_directories(${LIER_LIB_DIR}/include)
+set(ESP32KIT_LIB_DIR "${_esp32kit_default}" CACHE PATH "Path to the esp32kit shared C library")
+include_directories(${ESP32KIT_LIB_DIR}/include)
 
 # Which way Daly's current points - see DALY_CURRENT_SIGN in apps/bms/core/daly_proto.h.
 # Settled at bring-up: under load the current must read negative.
@@ -46,10 +46,10 @@ add_library(lier_common STATIC
     lib/link/link_tx.c
 )
 target_include_directories(lier_common PUBLIC lib/can lib/link)
-target_link_libraries(lier_common PUBLIC lier_core)
+target_link_libraries(lier_common PUBLIC esp32kit_core)
 
 # lier_host: host-only support for the simulators (SocketCAN, scripted input,
-# and - when SDL2 is found, see below - the SDL display from lier_sdl).
+# and - when SDL2 is found, see below - the SDL display from esp32kit_sdl).
 add_library(lier_host STATIC
     lib/host/can_socketcan.c
     lib/host/sim_script.c
@@ -300,8 +300,8 @@ if(SDL2_FOUND OR DASH_LINUX)
     target_compile_definitions(dash_loop PRIVATE _GNU_SOURCE)
 endif()
 
-# Shared lib: lier_core, lier_sdl (when LVGL and SDL2 exist). Needs the LVGL block above.
-add_subdirectory(${LIER_LIB_DIR} ${CMAKE_BINARY_DIR}/lier)
+# Shared lib: esp32kit_core, esp32kit_sdl (when LVGL and SDL2 exist). Needs the LVGL block above.
+add_subdirectory(${ESP32KIT_LIB_DIR} ${CMAKE_BINARY_DIR}/esp32kit)
 
 if(SDL2_FOUND)
     add_executable(sim
@@ -322,8 +322,8 @@ if(SDL2_FOUND)
         apps/bms/ui/page_cells.c
     )
     target_include_directories(sim PRIVATE apps/bms/port/sim apps/bms/ui apps/bms/ui/fonts)
-    if(TARGET lier_sdl)
-        target_link_libraries(lier_host PUBLIC lier_sdl)
+    if(TARGET esp32kit_sdl)
+        target_link_libraries(lier_host PUBLIC esp32kit_sdl)
     endif()
 
     target_link_libraries(sim PRIVATE bms_core lier_host lvgl)

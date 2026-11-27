@@ -20,7 +20,7 @@
 #include "fonts/fonts.h"
 
 #include "bms_model.h"
-#include "lier/px.h"
+#include "esp32kit/px.h"
 
 /*
  * Screen geometry: 400 x 300 landscape.
@@ -79,7 +79,7 @@
  */
 static inline bool ui_px_is_paper(uint16_t rgb565)
 {
-    return lier_px_is_paper(rgb565);
+    return esp32kit_px_is_paper(rgb565);
 }
 
 typedef enum {

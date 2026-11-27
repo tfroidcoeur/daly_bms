@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "lier/check.h"
+#include "esp32kit/check.h"
 #include "remote.h"
 
 int g_fail, g_checks;

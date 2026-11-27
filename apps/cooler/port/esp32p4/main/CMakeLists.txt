@@ -19,7 +19,7 @@ idf_component_register(
         "."
         "${UI_DIR}"
     REQUIRES
-        cooler_core cooler_console lier_esp lier_nvs
+        cooler_core cooler_console lier_esp esp32kit_nvs
         esp_lcd esp_driver_i2c esp_driver_ledc esp_driver_gpio esp_hw_support
         esp_timer esp_system freertos log heap
 )

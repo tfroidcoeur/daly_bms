@@ -6,7 +6,7 @@ dependencies:
   #
   #   leazer/esp_lcd_st7305   - not an esp_lcd panel driver despite the name;
   #                             it is standalone and hardcoded for a 2.9"
-  #                             168x384 panel. lier_panel (lib) replaces it.
+  #                             168x384 panel. esp32kit_panel (lib) replaces it.
   #   espressif/esp_lvgl_port - refuses to compile against LV_COLOR_DEPTH_1
   #                             (#error), because its "monochrome" mode expects
   #                             LVGL to render RGB565 and then packs down to

@@ -10,13 +10,13 @@
 #include "sdkconfig.h"
 #include "esp_timer.h"
 #include "driver/rtc_io.h"
-#include "lier/button.h"
-#include "lier/mono_pack.h"
+#include "esp32kit/button.h"
+#include "esp32kit/mono_pack.h"
 #include "ui.h"
 
 /* The UI is landscape, the glass is portrait: the two must be a quarter turn
  * apart or the panel flush would write outside the framebuffer. */
-_Static_assert(LIER_ST7305_W == UI_VER_RES && LIER_ST7305_H == UI_HOR_RES,
+_Static_assert(ESP32KIT_ST7305_W == UI_VER_RES && ESP32KIT_ST7305_H == UI_HOR_RES,
                "panel and UI geometry must differ by a 90 degree rotation");
 
 static const char *TAG = "board";
@@ -34,8 +34,8 @@ static const char *TAG = "board";
  */
 #define BOARD_ROTATE_CW 1
 
-/* The panel and LVGL setup for this board; see lier/display.h. */
-const lier_display_cfg_t board_display_cfg = {
+/* The panel and LVGL setup for this board; see esp32kit/display.h. */
+const esp32kit_display_cfg_t board_display_cfg = {
     .spi_host  = BOARD_LCD_SPI_HOST,
     .clk       = BOARD_LCD_CLK,
     .mosi      = BOARD_LCD_MOSI,

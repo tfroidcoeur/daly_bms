@@ -19,7 +19,7 @@
 #include <unistd.h>
 
 #include "can_socketcan.h"
-#include "lier/cmd.h"
+#include "esp32kit/cmd.h"
 #include "cooler.h"
 #include "cooler_cmd.h"
 #include "cooler_link.h"

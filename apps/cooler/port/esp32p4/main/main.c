@@ -35,7 +35,7 @@
 #include "freertos/task.h"
 #include "lvgl.h"
 #include "lvgl_glue.h"
-#include "lier/nvs_kv.h"
+#include "esp32kit/nvs_kv.h"
 #include "sdkconfig.h"
 #include "ui_cooler.h"
 

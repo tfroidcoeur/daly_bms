@@ -73,7 +73,7 @@ their text widths at compile time.
 The pack count is `BMS_PACK_COUNT` in `apps/bms/core/bms_model.h`; `apps/bms/core/` follows it,
 but the UI has exactly three pack pages, so a different count needs UI work too.
 
-*Example:* `lier_display_init()` in `lib/shared/idf/lier_panel/display.c`. The ST7305
+*Example:* `esp32kit_display_init()` in `lib/shared/idf/esp32kit_panel/display.c`. The ST7305
 packs 4 x 2 pixel blocks per byte and scans portrait, so `flush_cb` rotates
 and sets pixels one at a time through `st7305_set_pixel()`.
 
@@ -106,8 +106,8 @@ FreeRTOS (or any RTOS) run LVGL in its own task and guard it:
 A single-threaded port (the simulator) just calls `lv_timer_handler()` from its
 loop.
 
-*Example:* `lier_lvgl_start()`, `lier_lvgl_lock()`/`lier_lvgl_unlock()` in
-`lib/shared/idf/lier_panel/display.c`; the poll task is `app_main` on core 0, LVGL runs on
+*Example:* `esp32kit_lvgl_start()`, `esp32kit_lvgl_lock()`/`esp32kit_lvgl_unlock()` in
+`lib/shared/idf/esp32kit_panel/display.c`; the poll task is `app_main` on core 0, LVGL runs on
 core 1 at higher priority.
 
 ## Build

@@ -6,7 +6,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "lier/wifi.h"
+#include "esp32kit/wifi.h"
 
 /* esp_http_client's timeout is per socket operation, so a server trickling one
  * byte at a time could hold the radio on for hours. Each operation gets a
@@ -15,7 +15,7 @@
 #define HTTP_DEADLINE_US   (20 * 1000 * 1000)
 
 static const settings_t *g_settings;
-static lier_wifi_cfg_t g_wifi;
+static esp32kit_wifi_cfg_t g_wifi;
 
 void net_init(const settings_t *s)
 {
@@ -29,32 +29,32 @@ void net_init(const settings_t *s)
     esp_log_level_set("esp-tls", ESP_LOG_WARN);
     esp_log_level_set("esp-tls-mbedtls", ESP_LOG_WARN);
 
-    lier_wifi_init(&g_wifi);
+    esp32kit_wifi_init(&g_wifi);
 }
 
 bool net_up(uint32_t timeout_ms)
 {
-    return lier_wifi_up(timeout_ms);
+    return esp32kit_wifi_up(timeout_ms);
 }
 
 void net_down(void)
 {
-    lier_wifi_down();
+    esp32kit_wifi_down();
 }
 
 bool net_is_up(void)
 {
-    return lier_wifi_is_up();
+    return esp32kit_wifi_is_up();
 }
 
 bool net_rssi(int *dbm)
 {
-    return lier_wifi_rssi(dbm);
+    return esp32kit_wifi_rssi(dbm);
 }
 
 bool net_tried(void)
 {
-    return lier_wifi_tried();
+    return esp32kit_wifi_tried();
 }
 
 static int request(void *ctx, const char *method, const char *path,

@@ -12,8 +12,8 @@
 #include "driver/gpio.h"
 #include "sdkconfig.h"
 
-#include "lier/board_rlcd42.h"
-#include "lier/display.h"
+#include "esp32kit/board_rlcd42.h"
+#include "esp32kit/display.h"
 
 /*
  * --- CAN and the external button --------------------------------------------
@@ -57,11 +57,11 @@
 #endif
 
 /*
- * The panel and LVGL setup for this board. Pass it to lier_display_init(), then
- * call lier_lvgl_start(). LVGL is not thread-safe: wrap every lv_*() and ui_*()
- * call in lier_lvgl_lock() / lier_lvgl_unlock().
+ * The panel and LVGL setup for this board. Pass it to esp32kit_display_init(), then
+ * call esp32kit_lvgl_start(). LVGL is not thread-safe: wrap every lv_*() and ui_*()
+ * call in esp32kit_lvgl_lock() / esp32kit_lvgl_unlock().
  */
-extern const lier_display_cfg_t board_display_cfg;
+extern const esp32kit_display_cfg_t board_display_cfg;
 
 /* Configure the external button and, when it is not the Rs line, the KEY.
  * Poll them with board_key_poll(). */

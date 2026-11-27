@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "lier/check.h"
+#include "esp32kit/check.h"
 #include "sim_script.h"
 
 int g_fail, g_checks;

@@ -27,7 +27,7 @@
 #include "dash_loop.h"
 #include "dash_ui.h"
 #include "lvgl.h"
-#include "lier/sdl_display.h"
+#include "esp32kit/sdl_display.h"
 #include "sim_script.h"
 
 static volatile sig_atomic_t g_stop;

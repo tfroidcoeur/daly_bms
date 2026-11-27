@@ -3,8 +3,8 @@
 #include <string.h>
 
 #include "esp_log.h"
-#include "lier/wifi_cfg.h"
-#include "lier/nvs_kv.h"
+#include "esp32kit/wifi_cfg.h"
+#include "esp32kit/nvs_kv.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "settings";
@@ -73,12 +73,12 @@ void settings_load(settings_t *s)
 
 bool settings_url_ok(const char *url)
 {
-    return lier_url_ok(url, SETTINGS_URL_MAX);
+    return esp32kit_url_ok(url, SETTINGS_URL_MAX);
 }
 
 bool settings_set_wifi(settings_t *s, const char *ssid, const char *pass)
 {
-    if (!lier_wifi_creds_ok(ssid, pass)) {
+    if (!esp32kit_wifi_creds_ok(ssid, pass)) {
         return false;
     }
     if (!store("ssid", ssid, NULL) || !store("pass", pass, NULL)) {

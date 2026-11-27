@@ -10,19 +10,19 @@
 # simulator builds.
 cmake_minimum_required(VERSION 3.16)
 
-# lib/esp32/lier_esp: the TWAI link. ${LIER_LIB_DIR}/idf: lier_nvs (NVS helpers).
+# lib/esp32/lier_esp: the TWAI link. ${ESP32KIT_LIB_DIR}/idf: esp32kit_nvs (NVS helpers).
 # components/: cooler_core (the portable core plus its Kconfig defaults) and
 # cooler_console (NVS-stored config, serial console).
-# lier shared C library (own repo). Override with the LIER_LIB_DIR environment variable.
-if(DEFINED ENV{LIER_LIB_DIR})
-    set(LIER_LIB_DIR "$ENV{LIER_LIB_DIR}")
+# esp32kit shared C library (own repo). Override with the ESP32KIT_LIB_DIR environment variable.
+if(DEFINED ENV{ESP32KIT_LIB_DIR})
+    set(ESP32KIT_LIB_DIR "$ENV{ESP32KIT_LIB_DIR}")
 else()
-    set(LIER_LIB_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../lib/shared")
+    set(ESP32KIT_LIB_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../lib/shared")
 endif()
 
 set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/../../../../lib/esp32"
-    "${LIER_LIB_DIR}/idf"
+    "${ESP32KIT_LIB_DIR}/idf"
     "${CMAKE_CURRENT_LIST_DIR}/components"
 )
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

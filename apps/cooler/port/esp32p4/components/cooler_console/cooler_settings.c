@@ -6,7 +6,7 @@
 #include "cooler_cfg_text.h"
 #include "esp_log.h"
 #include "nvs.h"
-#include "lier/nvs_kv.h"
+#include "esp32kit/nvs_kv.h"
 
 static const char *TAG = "cooler_settings";
 

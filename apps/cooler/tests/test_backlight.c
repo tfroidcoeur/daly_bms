@@ -2,7 +2,7 @@
 #include <stdio.h>
 
 #include "backlight_policy.h"
-#include "lier/check.h"
+#include "esp32kit/check.h"
 
 int g_fail, g_checks;
 

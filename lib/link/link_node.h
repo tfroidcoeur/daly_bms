@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "lier/cmd.h"
+#include "esp32kit/cmd.h"
 
 #define LINK_NODE_CAPTURE_MAX 1536   /* captured command output, truncated beyond */
 #define LINK_NODE_CMD_MAX     256    /* longest accepted cmd line */

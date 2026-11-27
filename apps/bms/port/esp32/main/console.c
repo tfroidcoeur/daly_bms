@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "esp_console.h"
-#include "lier/console.h"
+#include "esp32kit/console.h"
 
 #define CLOSED_MSG "console closed - reset, then press the button within 10 s to reopen it"
 
@@ -15,7 +15,7 @@ static bool g_network;
 
 bool console_is_open(void)
 {
-    return lier_console_is_open();
+    return esp32kit_console_is_open();
 }
 
 void console_set_network(bool running)
@@ -52,7 +52,7 @@ static int cmd_server(int argc, char **argv)
 
 static int cmd_token(int argc, char **argv)
 {
-    lier_console_scrub_history();
+    esp32kit_console_scrub_history();
     if (closed()) return 1;
     if (argc != 2 || !settings_set_token(g_s, argv[1])) {
         printf("usage: token <64 lowercase hex characters, from WP admin>\n");
@@ -145,14 +145,14 @@ static void register_cmds(void)
 void console_start(settings_t *s)
 {
     g_s = s;
-    const lier_console_cfg_t cfg = {
+    const esp32kit_console_cfg_t cfg = {
         .prompt        = "bms> ",
         .window_s      = CONSOLE_WINDOW_S,
         .closed_msg    = CLOSED_MSG,
         .store_wifi    = store_wifi,
         .register_cmds = register_cmds,
     };
-    if (!lier_console_start(&cfg)) {
+    if (!esp32kit_console_start(&cfg)) {
         g_s = NULL;
     }
 }

@@ -325,12 +325,12 @@ found`, `refused: wrong password?`, ...). The full bench checklist is
 
 ### Display driver
 
-`lib/shared/idf/lier_panel/st7305.c` drives the ST7305, which packs a 4-wide x 2-tall
+`lib/shared/idf/esp32kit_panel/st7305.c` drives the ST7305, which packs a 4-wide x 2-tall
 pixel block per byte (15000 bytes for 300 x 400). The glass scans 300 x 400
 portrait, so `flush_cb` rotates the 400 x 300 UI (`BOARD_ROTATE_CW` in
 `apps/bms/port/esp32/main/board.c`). LVGL (9.5.0 on both sides)
 renders RGB565 and both ports reduce it to one bit with the same
-`lier_px_is_paper()` (via `ui_px_is_paper()`), so the simulator shows exactly what the glass will.
+`esp32kit_px_is_paper()` (via `ui_px_is_paper()`), so the simulator shows exactly what the glass will.
 
 ### Threading
 
